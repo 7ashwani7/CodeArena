@@ -30,5 +30,10 @@
     "nodemon": "^3.1.9",
     "supertest": "^7.0.0",
     "vitest": "^3.0.7"
+  },
+  "config": {
+    "mongodbMemoryServer": {
+      "downloadDir": "../.cache/mongodb-binaries"
+    }
   }
 }

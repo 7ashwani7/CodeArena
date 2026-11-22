@@ -4,17 +4,24 @@
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
+function getStorage() {
+  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+  if (typeof globalThis !== 'undefined' && globalThis.localStorage) return globalThis.localStorage;
+  return null;
+}
+
 export function getAuthToken() {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('codearena_jwt');
+  const storage = getStorage();
+  return storage ? storage.getItem('codearena_jwt') : null;
 }
 
 export function setAuthToken(token) {
-  if (typeof window === 'undefined') return;
+  const storage = getStorage();
+  if (!storage) return;
   if (token) {
-    localStorage.setItem('codearena_jwt', token);
+    storage.setItem('codearena_jwt', token);
   } else {
-    localStorage.removeItem('codearena_jwt');
+    storage.removeItem('codearena_jwt');
   }
 }
 

@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 /**
  * Secure Administrator Provisioning Script
  * 

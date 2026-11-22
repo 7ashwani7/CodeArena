@@ -10,7 +10,8 @@ const THEME_STORAGE_KEY = 'codearena_theme';
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      const storage = window.localStorage || globalThis.localStorage;
+      const stored = storage?.getItem?.(THEME_STORAGE_KEY);
       if (stored === 'light' || stored === 'dark') return stored;
       if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
         return 'light';
@@ -21,7 +22,8 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    const storage = window.localStorage || globalThis.localStorage;
+    storage?.setItem?.(THEME_STORAGE_KEY, theme);
   }, [theme]);
 
   const toggleTheme = () => {

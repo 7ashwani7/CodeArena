@@ -5,6 +5,18 @@ import React from 'react';
 globalThis.React = React;
 
 if (typeof window !== 'undefined') {
+  if (window.localStorage) {
+    try {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: window.localStorage,
+        writable: true,
+        configurable: true
+      });
+    } catch {
+      globalThis.localStorage = window.localStorage;
+    }
+  }
+
   window.ResizeObserver = class ResizeObserver {
     observe() {}
     unobserve() {}
