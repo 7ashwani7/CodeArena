@@ -1,0 +1,20 @@
+:root {
+  --color-primary: #3b82f6;
+  --color-primary-hover: #2563eb;
+  --color-bg-dark: #0f172a;
+  --color-bg-card-dark: #1e293b;
+  --color-text-dark: #f8fafc;
+  --color-border-dark: #334155;
+  
+  --color-bg-light: #f8fafc;
+  --color-bg-card-light: #ffffff;
+  --color-text-light: #0f172a;
+  --color-border-light: #e2e8f0;
+  
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
