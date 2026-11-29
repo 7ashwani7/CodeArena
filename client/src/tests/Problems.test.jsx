@@ -387,6 +387,89 @@ describe('Problem Browsing & Management Experience', () => {
       expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Return to Catalogue/i })).toBeInTheDocument();
     });
+
+    it('renders input/output formats, collapsible explanation, solved status, bookmark toggle, and related problems navigation', async () => {
+      const authUser = { id: 'u1', username: 'coder', email: 'coder@test.com', role: 'user' };
+      const detailedProblem = {
+        ...MOCK_PROBLEMS[0],
+        inputFormat: 'An integer array nums followed by an integer target.',
+        outputFormat: 'A two-element array of 0-based indices.',
+        explanation: 'Store seen values in a hash map for O(n) single-pass lookup.',
+        submissionCount: 100,
+        acceptedCount: 52,
+        acceptanceRate: 52.4,
+        hasReliableAcceptance: true,
+        isBookmarked: false,
+        userProgress: { status: 'Solved', solvedAt: new Date().toISOString() },
+        relatedProblems: [
+          {
+            _id: 'rel-1',
+            title: 'Best Time to Buy and Sell Stock',
+            slug: 'best-time-to-buy-and-sell-stock',
+            difficulty: 'Medium',
+            topics: ['Arrays & Hashing'],
+            submissionCount: 1100,
+            acceptedCount: 595,
+            acceptanceRate: 54.1,
+            hasReliableAcceptance: true,
+            status: 'Solved'
+          }
+        ]
+      };
+
+      problemService.getProblemBySlug.mockResolvedValueOnce(detailedProblem);
+      userService.toggleBookmark.mockResolvedValueOnce({ bookmarked: true });
+
+      renderWithProviders(
+        <Routes>
+          <Route path="/problems/:slug" element={<ProblemDetailPage />} />
+          <Route path="/problems/*" element={<ProblemDetailPage invalidPath />} />
+        </Routes>,
+        { initialEntries: ['/problems/two-sum'], user: authUser }
+      );
+
+      expect(await screen.findByText('Two Sum')).toBeInTheDocument();
+      expect(screen.getByText('Solved')).toBeInTheDocument();
+      expect(screen.getByText('52.4%')).toBeInTheDocument();
+      expect(screen.getByText('Input Format')).toBeInTheDocument();
+      expect(screen.getByText('An integer array nums followed by an integer target.')).toBeInTheDocument();
+      expect(screen.getByText('Output Format')).toBeInTheDocument();
+      expect(screen.getByText('A two-element array of 0-based indices.')).toBeInTheDocument();
+
+      // Expand problem explanation
+      const expToggle = screen.getByRole('button', { name: /Approach & Explanation/i });
+      fireEvent.click(expToggle);
+      expect(
+        screen.getByText('Store seen values in a hash map for O(n) single-pass lookup.')
+      ).toBeInTheDocument();
+
+      // Related problem displayed
+      expect(screen.getByText('Related Problems')).toBeInTheDocument();
+      expect(screen.getByText('Best Time to Buy and Sell Stock')).toBeInTheDocument();
+
+      // Bookmark toggle works
+      const bookmarkBtn = screen.getByRole('button', { name: /Bookmark problem/i });
+      fireEvent.click(bookmarkBtn);
+      await waitFor(() => {
+        expect(userService.toggleBookmark).toHaveBeenCalledWith('p1');
+      });
+      expect(await screen.findByRole('button', { name: /Remove bookmark/i })).toBeInTheDocument();
+    });
+
+    it('handles malformed nested problem URLs with contextual Problem Not Found screen', async () => {
+      renderWithProviders(
+        <Routes>
+          <Route path="/problems/:slug" element={<ProblemDetailPage />} />
+          <Route path="/problems/*" element={<ProblemDetailPage invalidPath />} />
+        </Routes>,
+        { initialEntries: ['/problems/two-sum/unexpected/segment'] }
+      );
+
+      expect(await screen.findByRole('heading', { name: /Problem Not Found/i })).toBeInTheDocument();
+      expect(screen.getByText(/two-sum\/unexpected\/segment/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Return to Catalogue/i })).toBeInTheDocument();
+      expect(problemService.getProblemBySlug).not.toHaveBeenCalled();
+    });
   });
 
   describe('Admin Problem Management (AdminPage)', () => {

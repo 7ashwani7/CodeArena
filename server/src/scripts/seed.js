@@ -536,10 +536,109 @@ export const SEED_PROBLEMS = [
   }
 ];
 
-// Apply clean, unsolved starter templates to all problems
+const PROBLEM_SPECS_BY_SLUG = {
+  'two-sum': {
+    inputFormat: 'An integer array `nums` on the first line (JSON formatted) followed by an integer `target` on the second line.',
+    outputFormat: 'A JSON array of two 0-based integers `[i, j]` indicating the indices whose elements sum to `target`.',
+    explanation: 'Use a hash map storing value-to-index pairs while iterating once through `nums`. At index `i`, check if `target - nums[i]` is already in the map to achieve O(n) time and O(n) space.'
+  },
+  'valid-parentheses': {
+    inputFormat: 'A single JSON string `s` consisting solely of bracket characters `()`, `[]`, and `{}`.',
+    outputFormat: 'A boolean `true` if every opening bracket is closed in the correct nested order, otherwise `false`.',
+    explanation: 'Push expected closing brackets or opening brackets onto a LIFO stack. Each closing character must match the top of the stack, and the stack must be empty at the end (O(n) time, O(n) space).'
+  },
+  'longest-substring-without-repeating-characters': {
+    inputFormat: 'A JSON string `s` containing printable ASCII characters.',
+    outputFormat: 'A single integer representing the length of the longest contiguous substring with unique characters.',
+    explanation: 'Maintain a sliding window `[left, right]` and track the last seen index of each character in a map/array so `left` jumps past duplicates in O(n) time.'
+  },
+  'best-time-to-buy-and-sell-stock': {
+    inputFormat: 'A JSON integer array `prices` where `prices[i]` denotes the stock price on day `i`.',
+    outputFormat: 'A single non-negative integer denoting the maximum achievable profit from at most one transaction.',
+    explanation: 'Track the running minimum price encountered so far while iterating left-to-right, and update `maxProfit` with `price - minPrice` in O(n) time and O(1) space.'
+  },
+  'maximum-subarray': {
+    inputFormat: 'A non-empty JSON integer array `nums`.',
+    outputFormat: 'An integer equal to the largest sum among all non-empty contiguous subarrays.',
+    explanation: 'Kadane’s Algorithm extends a running subarray sum when positive or restarts at the current element in O(n) time and O(1) space.'
+  },
+  'coin-change': {
+    inputFormat: 'A JSON array `coins` of distinct coin denominations followed by an integer `amount` on the second line.',
+    outputFormat: 'Minimum number of coins needed to form `amount`, or `-1` if impossible.',
+    explanation: 'Use bottom-up 1D dynamic programming over sums `1..amount`, relaxing `dp[x] = min(dp[x], dp[x - coin] + 1)` in O(amount * coins.length) time.'
+  },
+  'reverse-linked-list': {
+    inputFormat: 'A JSON array representing node values of a singly linked list from head to tail.',
+    outputFormat: 'A JSON array of node values after reversing all `next` pointers.',
+    explanation: 'Rewire `curr.next = prev` iteratively using three pointers (`prev`, `curr`, `nextTemp`) in O(n) time and O(1) auxiliary space.'
+  },
+  'container-with-most-water': {
+    inputFormat: 'A JSON array `height` of non-negative integers representing vertical line heights.',
+    outputFormat: 'An integer denoting the maximum water area enclosed between any two vertical lines.',
+    explanation: 'Start two pointers at the outermost ends and greedily advance the shorter line inward, since moving the taller line cannot improve width or height limits (O(n) time, O(1) space).'
+  },
+  'climbing-stairs': {
+    inputFormat: 'A single positive integer `n` representing the total number of steps.',
+    outputFormat: 'An integer count of distinct 1-step or 2-step sequences to reach the top.',
+    explanation: 'Each step `i` can be reached from `i - 1` or `i - 2`, matching the Fibonacci recurrence in O(n) time and O(1) space.'
+  },
+  'trapping-rain-water': {
+    inputFormat: 'A JSON array `height` of non-negative integers representing unit-width elevation bars.',
+    outputFormat: 'An integer indicating total units of rainwater trapped above the bars.',
+    explanation: 'Use two inward pointers tracking `leftMax` and `rightMax`. Accumulate `leftMax - height[left]` or `rightMax - height[right]` at the smaller side in O(n) time and O(1) space.'
+  },
+  'number-of-islands': {
+    inputFormat: 'A 2D JSON matrix `grid` containing `"1"` (land) and `"0"` (water) string cells.',
+    outputFormat: 'An integer representing the count of 4-directionally connected land components.',
+    explanation: 'Scan cells; whenever an unvisited `"1"` is found, increment the island counter and flood-fill its connected component via DFS or BFS in O(R * C) time.'
+  },
+  'course-schedule': {
+    inputFormat: 'Integer `numCourses` on line 1 followed by JSON edge list `prerequisites` `[course, prereq]` on line 2.',
+    outputFormat: 'Boolean `true` if all courses have a valid topological ordering, or `false` if a cycle exists.',
+    explanation: 'Build a directed adjacency list with in-degrees (Kahn’s BFS topological sort) or 3-color DFS cycle detection in O(V + E) time and space.'
+  },
+  'binary-target-search': {
+    inputFormat: 'Sorted ascending integer array `nums` on line 1 followed by integer `target` on line 2.',
+    outputFormat: 'Zero-based index of `target` in `nums`, or `-1` if absent.',
+    explanation: 'Maintain inclusive bounds `[left, right]` and compare midpoint `nums[mid]` with `target` to halve the search space each iteration in O(log n) time.'
+  },
+  'find-minimum-in-rotated-sorted-array': {
+    inputFormat: 'A JSON array `nums` containing distinct rotated sorted integers.',
+    outputFormat: 'The minimum integer element inside `nums`.',
+    explanation: 'Compare `nums[mid]` against `nums[right]` with binary search: if `nums[mid] > nums[right]`, the pivot lies right of `mid`; otherwise keep `mid` inside `[left, mid]` in O(log n) time.'
+  },
+  'maximum-depth-of-binary-tree': {
+    inputFormat: 'Level-order JSON representation of a binary tree (`null` denotes missing nodes).',
+    outputFormat: 'An integer specifying the node count along the longest root-to-leaf path.',
+    explanation: 'Recursively return `0` for null nodes and `1 + max(depth(left), depth(right))` in O(n) time and O(h) stack space.'
+  },
+  'validate-binary-search-tree': {
+    inputFormat: 'Level-order JSON representation of a binary tree (`null` denotes empty child pointers).',
+    outputFormat: 'Boolean `true` if every subtree strictly respects BST value bounds, otherwise `false`.',
+    explanation: 'Perform top-down DFS passing valid open bounds `(minVal, maxVal)` to each child subtree, or check strict increasing order during an in-order traversal (O(n) time).'
+  },
+  'middle-of-the-linked-list': {
+    inputFormat: 'A JSON array representing node values of a non-empty singly linked list.',
+    outputFormat: 'A JSON array starting from the middle node (second middle when length is even) to the tail.',
+    explanation: 'Advance `slow` by 1 step and `fast` by 2 steps until `fast` reaches the end; `slow` points directly at the middle node in O(n) time and O(1) space.'
+  },
+  'alien-dictionary-draft': {
+    inputFormat: 'A JSON array of lowercase strings `words` ordered lexicographically.',
+    outputFormat: 'A string giving a valid character ordering, or `""` if inconsistent.',
+    explanation: 'Compare adjacent words to extract character precedence edges, then perform topological sort while guarding against prefix contradictions.'
+  }
+};
+
+// Apply clean, unsolved starter templates and structured problem formats
 SEED_PROBLEMS.forEach((p) => {
   if (CLEAN_STARTER_CODES[p.slug]) {
     p.starterCode = CLEAN_STARTER_CODES[p.slug];
+  }
+  const spec = PROBLEM_SPECS_BY_SLUG[p.slug];
+  if (spec) {
+    p.inputFormat = spec.inputFormat;
+    p.outputFormat = spec.outputFormat;
+    p.explanation = spec.explanation;
   }
 });
 

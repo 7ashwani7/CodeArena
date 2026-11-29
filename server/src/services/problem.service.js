@@ -282,6 +282,7 @@ export async function getProblems(queryParams = {}, { userId = null, includeUnpu
 
 /**
  * Service to retrieve a single published problem by its unique slug.
+ * Includes related published problems, solved status, bookmark status, and reliable acceptance rate.
  * Private judge test cases remain strictly inaccessible.
  */
 export async function getProblemBySlug(slug, { userId = null, includeUnpublished = false } = {}) {
@@ -298,10 +299,58 @@ export async function getProblemBySlug(slug, { userId = null, includeUnpublished
     throw new AppError(`Problem not found with slug: '${slug}'`, 404, 'PROBLEM_NOT_FOUND');
   }
 
+  // Ensure private judge test cases can never leak even if modified upstream
+  delete problem.judgeTestCases;
+
+  // Fetch related published problems sharing topics (or fallback to same difficulty)
+  const problemTopics = Array.isArray(problem.topics) ? problem.topics : [];
+  const topicRelatedRaw = problemTopics.length > 0
+    ? await Problem.find({
+        _id: { $ne: problem._id },
+        publicationStatus: 'published',
+        topics: { $in: problemTopics }
+      })
+        .select('title slug difficulty topics acceptanceRate submissionCount acceptedCount')
+        .limit(10)
+        .lean()
+    : [];
+
+  const topicSet = new Set(problemTopics);
+  const rankedTopicRelated = topicRelatedRaw
+    .map((candidate) => {
+      const overlapCount = (candidate.topics || []).filter((t) => topicSet.has(t)).length;
+      const sameDifficultyBoost = candidate.difficulty === problem.difficulty ? 1 : 0;
+      return { candidate, score: overlapCount * 10 + sameDifficultyBoost };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        (b.candidate.submissionCount || 0) - (a.candidate.submissionCount || 0)
+    )
+    .map((entry) => entry.candidate)
+    .slice(0, 4);
+
+  let relatedCandidates = rankedTopicRelated;
+  if (relatedCandidates.length < 3) {
+    const excludeIds = [problem._id, ...relatedCandidates.map((r) => r._id)];
+    const fallbackRelated = await Problem.find({
+      _id: { $nin: excludeIds },
+      publicationStatus: 'published',
+      difficulty: problem.difficulty
+    })
+      .select('title slug difficulty topics acceptanceRate submissionCount acceptedCount')
+      .limit(4 - relatedCandidates.length)
+      .lean();
+    relatedCandidates = [...relatedCandidates, ...fallbackRelated];
+  }
+
   let userProgress = { status: 'Unsolved' };
   let isBookmarked = false;
+  let relatedProgressMap = new Map();
+
   if (userId) {
-    const [progress, bookmark] = await Promise.all([
+    const relatedIds = relatedCandidates.map((r) => r._id);
+    const [progress, bookmark, relatedProgressRecords] = await Promise.all([
       ProblemProgress.findOne({
         userId,
         problemId: problem._id
@@ -309,7 +358,15 @@ export async function getProblemBySlug(slug, { userId = null, includeUnpublished
       Bookmark.findOne({
         userId,
         problemId: problem._id
-      }).lean()
+      }).lean(),
+      relatedIds.length > 0
+        ? ProblemProgress.find({
+            userId,
+            problemId: { $in: relatedIds }
+          })
+            .select('problemId status')
+            .lean()
+        : Promise.resolve([])
     ]);
 
     if (progress) {
@@ -321,12 +378,28 @@ export async function getProblemBySlug(slug, { userId = null, includeUnpublished
     if (bookmark) {
       isBookmarked = true;
     }
+    relatedProgressMap = new Map(
+      relatedProgressRecords.map((rec) => [rec.problemId.toString(), rec.status])
+    );
   }
+
+  const relatedProblems = relatedCandidates.map((rp) => ({
+    _id: rp._id,
+    title: rp.title,
+    slug: rp.slug,
+    difficulty: rp.difficulty,
+    topics: Array.isArray(rp.topics) ? rp.topics : [],
+    ...formatProblemAcceptance(rp),
+    status: userId ? relatedProgressMap.get(rp._id.toString()) || 'Unsolved' : 'Unsolved'
+  }));
 
   return {
     ...problem,
+    ...formatProblemAcceptance(problem),
+    status: userProgress.status,
     userProgress,
-    isBookmarked
+    isBookmarked,
+    relatedProblems
   };
 }
 

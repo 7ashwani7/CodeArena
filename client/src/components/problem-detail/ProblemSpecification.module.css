@@ -1,0 +1,169 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.topicsContainer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  align-items: center;
+}
+
+.topicLink {
+  text-decoration: none;
+  display: inline-flex;
+  border-radius: var(--radius-xs);
+}
+
+.topicLink:hover {
+  opacity: 0.85;
+}
+
+.descriptionText {
+  color: var(--color-text-primary);
+  font-size: var(--text-base);
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.formatsGrid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.formatBox {
+  background-color: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sectionHeading {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.formatText {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.sectionTitle {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  margin: 0.25rem 0 0;
+}
+
+.examplesList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.exampleCard {
+  background-color: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3-5, 0.875rem);
+  font-size: var(--text-sm);
+}
+
+.exampleHeading {
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-2);
+}
+
+.exampleRow {
+  margin-bottom: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  word-break: break-word;
+}
+
+.exampleLabel {
+  color: var(--color-text-muted);
+}
+
+.exampleValue {
+  color: var(--color-text-primary);
+}
+
+.exampleExplanation {
+  margin-top: 0.4rem;
+  margin-bottom: 0;
+  font-family: var(--font-sans);
+  color: var(--color-text-secondary);
+}
+
+.constraintsList {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.explanationToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem 0.75rem;
+  background-color: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.explanationToggle:hover {
+  border-color: var(--color-border-hover);
+}
+
+.explanationToggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.explanationTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.explanationBody {
+  padding: var(--space-3);
+  background-color: var(--color-surface-secondary);
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}

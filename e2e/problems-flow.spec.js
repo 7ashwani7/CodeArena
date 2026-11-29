@@ -164,7 +164,7 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
     await expect(page.getByText('Page 2 of 2')).toBeVisible();
   });
 
-  test('Flow 3: View problem details WITHOUT exposing hidden test cases in UI or Network', async ({ page }) => {
+  test('Flow 3: View problem details, formats, explanation, related problems, bookmarks & submissions WITHOUT exposing hidden test cases', async ({ page }) => {
     let rawApiResponse = '';
 
     await page.route('**/api/problems/two-sum', async (route) => {
@@ -175,9 +175,33 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
         difficulty: 'Easy',
         topics: ['Arrays & Hashing'],
         description: 'Find two indices summing to target.',
+        inputFormat: 'First line contains integer array nums; second line contains target integer.',
+        outputFormat: 'Return a JSON array of two 0-based indices.',
+        explanation: 'Store complement indices in a hash map for O(n) lookup.',
         constraints: ['2 <= nums.length <= 10^4'],
         examples: [
           { input: '[2,7,11,15]\n9', output: '[0,1]', explanation: '2 + 7 = 9' }
+        ],
+        submissionCount: 42,
+        acceptedCount: 30,
+        acceptanceRate: 71.4,
+        hasReliableAcceptance: true,
+        status: 'Solved',
+        userProgress: { status: 'Solved', solvedAt: new Date().toISOString() },
+        isBookmarked: false,
+        relatedProblems: [
+          {
+            _id: 'prob_2',
+            title: 'Valid Palindrome',
+            slug: 'valid-palindrome',
+            difficulty: 'Easy',
+            topics: ['Two Pointers'],
+            submissionCount: 15,
+            acceptedCount: 10,
+            acceptanceRate: 66.7,
+            hasReliableAcceptance: true,
+            status: 'Unsolved'
+          }
         ],
         starterCode: {
           javascript: 'function twoSum(nums, target) {}',
@@ -193,22 +217,57 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
       });
     });
 
-    await page.route('**/api/problems/two-sum/submissions', async (route) => {
+    await page.route('**/api/submissions/me*', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: [] })
+        body: JSON.stringify({
+          success: true,
+          data: [
+            {
+              _id: 'sub_prev_1',
+              status: 'Accepted',
+              language: 'javascript',
+              executionTimeMs: 36,
+              createdAt: new Date().toISOString()
+            }
+          ],
+          meta: { page: 1, limit: 20, totalItems: 1, totalPages: 1 }
+        })
+      });
+    });
+
+    await page.route('**/api/users/me/bookmarks/*/toggle', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { bookmarked: true } })
       });
     });
 
     await page.goto('/problems/two-sum');
 
-    // Verify title and description are rendered
+    // Verify title, solved badge, formats, description, examples, explanation, and related problems
     await expect(page.getByRole('heading', { name: 'Two Sum' })).toBeVisible();
+    await expect(page.getByText('Solved', { exact: true })).toBeVisible();
     await expect(page.getByText('Find two indices summing to target.')).toBeVisible();
-
-    // Verify public examples are visible
+    await expect(page.getByText('Input Format')).toBeVisible();
+    await expect(page.getByText('Output Format')).toBeVisible();
     await expect(page.getByText('[2,7,11,15]').first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Approach & Explanation/i }).click();
+    await expect(page.getByText('Store complement indices in a hash map for O(n) lookup.')).toBeVisible();
+
+    await expect(page.getByText('Related Problems')).toBeVisible();
+    await expect(page.getByText('Valid Palindrome')).toBeVisible();
+
+    // Verify previous submissions tab displays loaded history
+    await page.getByRole('tab', { name: /Submissions/i }).click();
+    await expect(page.getByText('36 ms')).toBeVisible();
+
+    // Verify bookmark toggle works
+    await page.getByRole('button', { name: 'Bookmark problem' }).click();
+    await expect(page.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
 
     // Verify security: hidden test cases are strictly excluded from response payload and DOM
     expect(rawApiResponse).not.toContain('judgeTestCases');
@@ -217,5 +276,10 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
     const pageContent = await page.content();
     expect(pageContent).not.toContain('judgeTestCases');
     expect(pageContent).not.toContain('SECRET_HIDDEN');
+
+    // Verify invalid nested URL displays friendly Problem Not Found state
+    await page.goto('/problems/two-sum/invalid-extra');
+    await expect(page.getByRole('heading', { name: 'Problem Not Found' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Return to Catalogue' })).toBeVisible();
   });
 });

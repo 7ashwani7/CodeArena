@@ -1,0 +1,286 @@
+.rightPanel {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-bg);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.editorHeader {
+  height: 40px;
+  background-color: var(--color-surface-secondary);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-3);
+  flex-shrink: 0;
+}
+
+.editorControls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.editorBody {
+  flex-grow: 1;
+  min-height: 250px;
+  position: relative;
+  background-color: var(--color-bg);
+}
+
+.editorPlaceholder {
+  height: 100%;
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+/* Bottom Runner Drawer */
+.runnerDrawer {
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  height: 224px;
+  flex-shrink: 0;
+}
+
+.drawerTabList {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-secondary);
+  height: 36px;
+}
+
+.drawerTabItem {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: transparent;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.drawerTabItem:hover {
+  color: var(--color-text-primary);
+}
+
+.drawerTabItemActive {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.runnerContent {
+  flex-grow: 1;
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.testcaseTabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: var(--space-2-5);
+  flex-wrap: wrap;
+}
+
+.testcaseTabBtn {
+  font-size: var(--text-xs);
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-xs);
+  color: var(--color-text-muted);
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.testcaseTabBtnActive {
+  background-color: var(--color-surface-secondary);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.fieldLabel {
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-1);
+}
+
+.fieldLabelSpaced {
+  margin-top: var(--space-2);
+}
+
+.codeBox {
+  background-color: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  padding: 0.5rem 0.75rem;
+  margin-top: 0.25rem;
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.loadingRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--color-text-muted);
+  padding: var(--space-4) 0;
+}
+
+.emptyDrawerText {
+  color: var(--color-text-muted);
+  padding: var(--space-4) 0;
+}
+
+.resultCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.verdictHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.verdictStatus {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.statusAccepted {
+  color: var(--color-easy);
+}
+
+.statusFailed {
+  color: var(--color-hard);
+}
+
+.metricChips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+  flex-wrap: wrap;
+}
+
+.metricChip {
+  background: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-xs);
+}
+
+.errorHeading {
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+.detailsLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+.errorBox {
+  background: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-xs);
+  padding: 0.6rem 0.75rem;
+  color: var(--color-danger);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.caseBreakdown {
+  margin-top: var(--space-2);
+}
+
+.diffGrid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: 0.25rem;
+}
+
+.diffLabel {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  margin-bottom: 0.15rem;
+}
+
+.configErrorBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-warning);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  margin-bottom: 0.75rem;
+}
+
+.runnerActions {
+  height: 46px;
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-surface-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  flex-shrink: 0;
+}
+
+.shortcutHint {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.actionButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 900px) {
+  .rightPanel {
+    min-height: 540px;
+  }
+}

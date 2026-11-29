@@ -18,6 +18,7 @@ export function AppRoutes({ healthState }) {
       <Route path="/" element={<HomePage healthState={healthState} />} />
       <Route path="/problems" element={<ProblemsPage />} />
       <Route path="/problems/:slug" element={<ProblemDetailPage />} />
+      <Route path="/problems/*" element={<ProblemDetailPage invalidPath />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route

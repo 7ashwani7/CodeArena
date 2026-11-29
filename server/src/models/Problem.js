@@ -38,6 +38,21 @@ const problemSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Problem description is required']
     },
+    inputFormat: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    outputFormat: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    explanation: {
+      type: String,
+      default: '',
+      trim: true
+    },
     difficulty: {
       type: String,
       required: [true, 'Problem difficulty is required'],

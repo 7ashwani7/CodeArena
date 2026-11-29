@@ -653,6 +653,90 @@ describe('Problems API Foundation', () => {
       expect(diffPage2.body.data.every((p) => p.difficulty === 'Easy')).toBe(true);
     });
   });
+
+  describe('Phase 07: Problem Details, Formats, Explanation, Related Problems & Hidden Case Protection', () => {
+    it('returns inputFormat, outputFormat, explanation, and safe published relatedProblems by slug', async () => {
+      const res = await request(app).get('/api/problems/valid-parentheses').expect(200);
+      const data = res.body.data;
+
+      expect(data.inputFormat).toEqual(expect.any(String));
+      expect(data.inputFormat.length).toBeGreaterThan(10);
+      expect(data.outputFormat).toEqual(expect.any(String));
+      expect(data.outputFormat.length).toBeGreaterThan(10);
+      expect(data.explanation).toEqual(expect.any(String));
+      expect(data.explanation.length).toBeGreaterThan(10);
+      expect(data.hasReliableAcceptance).toBe(true);
+      expect(data.acceptanceRate).toBe(40.8);
+      expect(data).not.toHaveProperty('judgeTestCases');
+
+      expect(Array.isArray(data.relatedProblems)).toBe(true);
+      expect(data.relatedProblems.length).toBeGreaterThan(0);
+      expect(data.relatedProblems.length).toBeLessThanOrEqual(4);
+
+      for (const rel of data.relatedProblems) {
+        expect(rel.slug).not.toBe('valid-parentheses');
+        expect(rel.slug).not.toBe('alien-dictionary-draft');
+        expect(rel).toHaveProperty('title');
+        expect(rel).toHaveProperty('difficulty');
+        expect(rel).toHaveProperty('status');
+        expect(rel).not.toHaveProperty('judgeTestCases');
+      }
+    });
+
+    it('annotates solved status, bookmark state, and related problem statuses for authenticated users', async () => {
+      const detailUser = await User.create({
+        username: 'detail_viewer',
+        email: 'detail_viewer@example.com',
+        passwordHash: 'hash',
+        role: 'user'
+      });
+      const token = signJwtToken({ sub: detailUser._id.toString(), role: 'user' });
+
+      const mainProb = await Problem.findOne({ slug: 'valid-parentheses' });
+      const relatedTarget = await Problem.findOne({ slug: 'trapping-rain-water' });
+
+      await ProblemProgress.create([
+        { userId: detailUser._id, problemId: mainProb._id, status: 'Solved', solvedAt: new Date() },
+        { userId: detailUser._id, problemId: relatedTarget._id, status: 'Solved', solvedAt: new Date() }
+      ]);
+      await Bookmark.create({ userId: detailUser._id, problemId: mainProb._id });
+
+      const res = await request(app)
+        .get('/api/problems/valid-parentheses')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${token}`])
+        .expect(200);
+
+      expect(res.body.data.status).toBe('Solved');
+      expect(res.body.data.userProgress.status).toBe('Solved');
+      expect(res.body.data.isBookmarked).toBe(true);
+
+      const relatedMatch = res.body.data.relatedProblems.find(
+        (r) => r.slug === 'trapping-rain-water'
+      );
+      expect(relatedMatch).toBeDefined();
+      expect(relatedMatch.status).toBe('Solved');
+    });
+
+    it('validates optional inputFormat, outputFormat, and explanation fields on admin payloads', async () => {
+      const adminUser = await User.findOne({ email: 'prob_admin@example.com' });
+      const adminToken = signJwtToken({ sub: adminUser._id.toString(), role: 'admin' });
+
+      const res = await request(app)
+        .post('/api/problems')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Invalid Format Field Test',
+          slug: 'invalid-format-field-test',
+          difficulty: 'Easy',
+          description: 'Test',
+          inputFormat: 12345
+        })
+        .expect(400);
+
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+  });
 });
 
 

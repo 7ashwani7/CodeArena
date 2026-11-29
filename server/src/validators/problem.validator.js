@@ -127,6 +127,16 @@ export function validateProblemPayload(req) {
     errors.push({ field: 'description', message: 'Description is required' });
   }
 
+  for (const optionalTextField of ['inputFormat', 'outputFormat', 'explanation']) {
+    if (body[optionalTextField] !== undefined) {
+      if (typeof body[optionalTextField] !== 'string') {
+        errors.push({ field: optionalTextField, message: `${optionalTextField} must be a string` });
+      } else if (body[optionalTextField].length > 5000) {
+        errors.push({ field: optionalTextField, message: `${optionalTextField} cannot exceed 5000 characters` });
+      }
+    }
+  }
+
   if (body.topics !== undefined && !Array.isArray(body.topics)) {
     errors.push({ field: 'topics', message: 'Topics must be an array of strings' });
   }
