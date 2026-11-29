@@ -157,7 +157,7 @@ describe('Phase 04: End-to-End Frontend Authentication Flows', () => {
       const passwordInput = screen.getByLabelText(/^Password$/i);
       expect(passwordInput).toHaveAttribute('type', 'password');
 
-      const toggleBtn = screen.getByRole('button', { name: /Show password/i });
+      const toggleBtn = screen.getByRole('button', { name: /Reveal secret value/i });
       fireEvent.click(toggleBtn);
       expect(passwordInput).toHaveAttribute('type', 'text');
 

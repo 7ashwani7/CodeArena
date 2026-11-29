@@ -62,7 +62,8 @@ export const Input = forwardRef(function Input(
             type="button"
             className={styles.iconRight}
             onClick={() => setShowPassword((prev) => !prev)}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-label={showPassword ? 'Hide secret value' : 'Reveal secret value'}
+            aria-pressed={showPassword}
           >
             {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
           </button>
