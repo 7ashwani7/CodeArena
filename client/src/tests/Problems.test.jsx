@@ -9,6 +9,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { ToastProvider } from '../context/ToastContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import { problemService } from '../services/problemService';
+import { userService } from '../services/userService';
 
 vi.mock('../services/problemService', () => ({
   problemService: {
@@ -19,6 +20,12 @@ vi.mock('../services/problemService', () => ({
     updateProblem: vi.fn(),
     togglePublication: vi.fn(),
     deleteProblem: vi.fn()
+  }
+}));
+
+vi.mock('../services/userService', () => ({
+  userService: {
+    toggleBookmark: vi.fn()
   }
 }));
 
@@ -173,6 +180,159 @@ describe('Problem Browsing & Management Experience', () => {
           expect.objectContaining({ difficulty: 'Hard' })
         );
       });
+    });
+
+    it('displays acceptance rate only when reliable submission data exists and shows em dash otherwise', async () => {
+      problemService.getProblems.mockResolvedValueOnce({
+        problems: [
+          {
+            _id: 'p-rel',
+            title: 'Reliable Stats Problem',
+            slug: 'reliable-stats',
+            difficulty: 'Medium',
+            topics: ['Arrays & Hashing'],
+            submissionCount: 100,
+            acceptedCount: 64,
+            acceptanceRate: 64.0,
+            hasReliableAcceptance: true,
+            status: 'Unsolved'
+          },
+          {
+            _id: 'p-new',
+            title: 'Zero Submissions Problem',
+            slug: 'zero-submissions',
+            difficulty: 'Easy',
+            topics: ['Stack'],
+            submissionCount: 0,
+            acceptedCount: 0,
+            acceptanceRate: null,
+            hasReliableAcceptance: false,
+            status: 'Unsolved'
+          }
+        ],
+        meta: { page: 1, limit: 10, totalItems: 2, totalPages: 1 }
+      });
+
+      renderWithProviders(<ProblemsPage />);
+
+      expect(await screen.findByText('Reliable Stats Problem')).toBeInTheDocument();
+      expect(screen.getByText('64.0%')).toBeInTheDocument();
+      expect(screen.getByLabelText('Acceptance rate unavailable')).toHaveTextContent('—');
+      expect(screen.queryByText('50.0%')).not.toBeInTheDocument();
+    });
+
+    it('filters by completion status, bookmarks, dynamic topic facets, sort order, and preserves filters across pagination', async () => {
+      const authUser = { id: 'u1', username: 'coder', email: 'coder@test.com', role: 'user' };
+      const facets = {
+        topics: [
+          { name: 'Arrays & Hashing', count: 5 },
+          { name: 'Dynamic Programming', count: 4 }
+        ],
+        difficulties: { Easy: 6, Medium: 4, Hard: 2 }
+      };
+
+      problemService.getProblems.mockResolvedValue({
+        problems: MOCK_PROBLEMS,
+        meta: {
+          page: 1,
+          limit: 10,
+          totalItems: 20,
+          totalPages: 2,
+          hasNextPage: true,
+          hasPrevPage: false,
+          facets
+        }
+      });
+
+      renderWithProviders(<ProblemsPage />, { user: authUser });
+      expect(await screen.findByText('Two Sum')).toBeInTheDocument();
+
+      // Sidebar renders dynamic MongoDB topic counts and difficulty filter
+      const topicSidebarBtn = screen.getByRole('button', { name: /Dynamic Programming/i });
+      fireEvent.click(topicSidebarBtn);
+
+      await waitFor(() => {
+        expect(problemService.getProblems).toHaveBeenCalledWith(
+          expect.objectContaining({ topic: 'Dynamic Programming', page: 1 })
+        );
+      });
+
+      // Status filter in sidebar
+      const solvedStatusBtn = screen.getByRole('button', { name: /^Solved$/i });
+      fireEvent.click(solvedStatusBtn);
+
+      await waitFor(() => {
+        expect(problemService.getProblems).toHaveBeenCalledWith(
+          expect.objectContaining({
+            topic: 'Dynamic Programming',
+            status: 'Solved',
+            page: 1
+          })
+        );
+      });
+
+      // Sort order selection
+      const sortSelect = screen.getByLabelText(/Sort problems/i);
+      fireEvent.change(sortSelect, { target: { value: 'acceptance_desc' } });
+
+      await waitFor(() => {
+        expect(problemService.getProblems).toHaveBeenCalledWith(
+          expect.objectContaining({
+            topic: 'Dynamic Programming',
+            status: 'Solved',
+            sort: 'acceptance_desc',
+            page: 1
+          })
+        );
+      });
+
+      // Changing page via Pagination preserves all active filters & sort
+      problemService.getProblems.mockResolvedValueOnce({
+        problems: [MOCK_PROBLEMS[1]],
+        meta: {
+          page: 2,
+          limit: 10,
+          totalItems: 20,
+          totalPages: 2,
+          hasNextPage: false,
+          hasPrevPage: true,
+          facets
+        }
+      });
+
+      const page2Btn = screen.getByRole('button', { name: '2' });
+      fireEvent.click(page2Btn);
+
+      await waitFor(() => {
+        expect(problemService.getProblems).toHaveBeenCalledWith(
+          expect.objectContaining({
+            topic: 'Dynamic Programming',
+            status: 'Solved',
+            sort: 'acceptance_desc',
+            page: 2
+          })
+        );
+      });
+    });
+
+    it('toggles problem bookmark via userService for authenticated users', async () => {
+      const authUser = { id: 'u1', username: 'coder', email: 'coder@test.com', role: 'user' };
+      problemService.getProblems.mockResolvedValueOnce({
+        problems: [{ ...MOCK_PROBLEMS[0], isBookmarked: false }],
+        meta: { page: 1, limit: 10, totalItems: 1, totalPages: 1 }
+      });
+      userService.toggleBookmark.mockResolvedValueOnce({ bookmarked: true });
+
+      renderWithProviders(<ProblemsPage />, { user: authUser });
+      expect(await screen.findByText('Two Sum')).toBeInTheDocument();
+
+      const bookmarkBtn = screen.getByRole('button', { name: /Bookmark Two Sum/i });
+      fireEvent.click(bookmarkBtn);
+
+      await waitFor(() => {
+        expect(userService.toggleBookmark).toHaveBeenCalledWith('p1');
+      });
+      expect(await screen.findByRole('button', { name: /Remove bookmark for Two Sum/i })).toBeInTheDocument();
     });
   });
 

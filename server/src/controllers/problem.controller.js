@@ -3,7 +3,7 @@ import { sendSuccess } from '../utils/apiResponse.js';
 
 /**
  * Controller: GET /api/problems
- * Query params: search, difficulty, topic, page, limit
+ * Query params: search, difficulty, topic, status, sort, bookmarked, page, limit
  */
 export async function listProblems(req, res, next) {
   try {

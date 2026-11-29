@@ -8,6 +8,7 @@ import { Problem } from '../src/models/Problem.js';
 import { ProblemProgress } from '../src/models/ProblemProgress.js';
 import { Submission } from '../src/models/Submission.js';
 import { AuditLog } from '../src/models/AuditLog.js';
+import { Bookmark } from '../src/models/Bookmark.js';
 import { seedProblems } from '../src/scripts/seed.js';
 import { createOrPromoteAdmin } from '../src/scripts/createAdmin.js';
 import { signJwtToken, AUTH_COOKIE_NAME } from '../src/utils/token.js';
@@ -504,6 +505,152 @@ describe('Problems API Foundation', () => {
 
       expect(promoteResult.action).toBe('promoted');
       expect(promoteResult.user.role).toBe('admin');
+    });
+  });
+
+  describe('Phase 06: Catalogue Filtering, Sorting, Facets & Acceptance Reliability', () => {
+    it('rejects invalid status, sort, and bookmarked query parameters', async () => {
+      const badStatus = await request(app).get('/api/problems?status=completed').expect(400);
+      expect(badStatus.body.error.code).toBe('VALIDATION_ERROR');
+
+      const badSort = await request(app).get('/api/problems?sort=random_order').expect(400);
+      expect(badSort.body.error.code).toBe('VALIDATION_ERROR');
+
+      const badBookmark = await request(app).get('/api/problems?bookmarked=maybe').expect(400);
+      expect(badBookmark.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('returns published topic and difficulty facets in meta without draft counts', async () => {
+      const res = await request(app).get('/api/problems?limit=5').expect(200);
+      expect(res.body.meta).toHaveProperty('facets');
+      const { topics, difficulties } = res.body.meta.facets;
+
+      expect(Array.isArray(topics)).toBe(true);
+      expect(topics.length).toBeGreaterThan(0);
+      expect(topics[0]).toHaveProperty('name');
+      expect(topics[0]).toHaveProperty('count');
+
+      const publishedTotal = difficulties.Easy + difficulties.Medium + difficulties.Hard;
+      expect(publishedTotal).toBe(res.body.meta.totalItems);
+    });
+
+    it('sorts problems by title, difficulty rank (Easy -> Medium -> Hard), and acceptance rate', async () => {
+      const titleAsc = await request(app).get('/api/problems?sort=title_asc&limit=5').expect(200);
+      const titles = titleAsc.body.data.map((p) => p.title);
+      const sortedTitles = [...titles].sort((a, b) => a.localeCompare(b));
+      expect(titles).toEqual(sortedTitles);
+
+      const diffRank = { Easy: 1, Medium: 2, Hard: 3 };
+      const diffAsc = await request(app).get('/api/problems?sort=difficulty_asc&limit=30').expect(200);
+      const ascRanks = diffAsc.body.data.map((p) => diffRank[p.difficulty]);
+      for (let i = 1; i < ascRanks.length; i++) {
+        expect(ascRanks[i]).toBeGreaterThanOrEqual(ascRanks[i - 1]);
+      }
+
+      const diffDesc = await request(app).get('/api/problems?sort=difficulty_desc&limit=30').expect(200);
+      const descRanks = diffDesc.body.data.map((p) => diffRank[p.difficulty]);
+      for (let i = 1; i < descRanks.length; i++) {
+        expect(descRanks[i]).toBeLessThanOrEqual(descRanks[i - 1]);
+      }
+
+      const accDesc = await request(app).get('/api/problems?sort=acceptance_desc&limit=10').expect(200);
+      const reliableRates = accDesc.body.data
+        .filter((p) => p.hasReliableAcceptance)
+        .map((p) => p.acceptanceRate);
+      for (let i = 1; i < reliableRates.length; i++) {
+        expect(reliableRates[i]).toBeLessThanOrEqual(reliableRates[i - 1]);
+      }
+    });
+
+    it('marks acceptanceRate as null when a problem has zero submissions and places it after reliable data when sorting by acceptance', async () => {
+      const zeroSubProb = await Problem.create({
+        title: 'AAA Zero Submission Problem',
+        slug: 'aaa-zero-submission-problem',
+        difficulty: 'Easy',
+        topics: ['Arrays & Hashing'],
+        description: 'Fresh problem without submissions yet.',
+        publicationStatus: 'published',
+        submissionCount: 0,
+        acceptedCount: 0,
+        acceptanceRate: 0
+      });
+
+      try {
+        const res = await request(app)
+          .get('/api/problems?sort=acceptance_asc&limit=50')
+          .expect(200);
+
+        const found = res.body.data.find((p) => p.slug === zeroSubProb.slug);
+        expect(found).toBeDefined();
+        expect(found.acceptanceRate).toBeNull();
+        expect(found.hasReliableAcceptance).toBe(false);
+
+        const lastItem = res.body.data[res.body.data.length - 1];
+        expect(lastItem.slug).toBe(zeroSubProb.slug);
+      } finally {
+        await Problem.deleteOne({ _id: zeroSubProb._id });
+      }
+    });
+
+    it('filters by user completion status (solved, attempted, unsolved), bookmarked, and preserves filters with pagination', async () => {
+      const filterUser = await User.create({
+        username: 'catalog_filter_user',
+        email: 'catalog_filter_user@example.com',
+        passwordHash: 'hash',
+        role: 'user'
+      });
+      const token = signJwtToken({ sub: filterUser._id.toString(), role: 'user' });
+
+      const allPublished = await Problem.find({ publicationStatus: 'published' }).limit(4).lean();
+      await ProblemProgress.create([
+        { userId: filterUser._id, problemId: allPublished[0]._id, status: 'Solved', solvedAt: new Date() },
+        { userId: filterUser._id, problemId: allPublished[1]._id, status: 'Attempted' }
+      ]);
+      await Bookmark.create([
+        { userId: filterUser._id, problemId: allPublished[0]._id },
+        { userId: filterUser._id, problemId: allPublished[2]._id }
+      ]);
+
+      // Solved only
+      const solvedRes = await request(app)
+        .get('/api/problems?status=solved')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${token}`])
+        .expect(200);
+      expect(solvedRes.body.data.length).toBe(1);
+      expect(solvedRes.body.data[0]._id).toBe(allPublished[0]._id.toString());
+      expect(solvedRes.body.data[0].status).toBe('Solved');
+      expect(solvedRes.body.data[0].isBookmarked).toBe(true);
+
+      // Attempted only
+      const attemptedRes = await request(app)
+        .get('/api/problems?status=attempted')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${token}`])
+        .expect(200);
+      expect(attemptedRes.body.data.length).toBe(1);
+      expect(attemptedRes.body.data[0]._id).toBe(allPublished[1]._id.toString());
+      expect(attemptedRes.body.data[0].status).toBe('Attempted');
+
+      // Unsolved only + Bookmarked only intersection
+      const unsolvedBookmarkedRes = await request(app)
+        .get('/api/problems?status=unsolved&bookmarked=true')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${token}`])
+        .expect(200);
+      expect(unsolvedBookmarkedRes.body.data.length).toBe(1);
+      expect(unsolvedBookmarkedRes.body.data[0]._id).toBe(allPublished[2]._id.toString());
+      expect(unsolvedBookmarkedRes.body.data[0].status).toBe('Unsolved');
+      expect(unsolvedBookmarkedRes.body.data[0].isBookmarked).toBe(true);
+
+      // Guest requesting status=solved gets empty results cleanly
+      const guestSolved = await request(app).get('/api/problems?status=solved').expect(200);
+      expect(guestSolved.body.data).toEqual([]);
+      expect(guestSolved.body.meta.totalItems).toBe(0);
+
+      // Combined difficulty filter + pagination keeps filter constraints on page 2
+      const diffPage2 = await request(app)
+        .get('/api/problems?difficulty=Easy&limit=2&page=2&sort=title_asc')
+        .expect(200);
+      expect(diffPage2.body.meta.page).toBe(2);
+      expect(diffPage2.body.data.every((p) => p.difficulty === 'Easy')).toBe(true);
     });
   });
 });

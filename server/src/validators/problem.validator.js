@@ -1,11 +1,22 @@
 const VALID_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
+const VALID_COMPLETION_STATUSES = new Set(['all', 'solved', 'attempted', 'unsolved']);
+const VALID_SORT_OPTIONS = new Set([
+  'newest',
+  'oldest',
+  'title_asc',
+  'title_desc',
+  'difficulty_asc',
+  'difficulty_desc',
+  'acceptance_desc',
+  'acceptance_asc'
+]);
 
 /**
  * Validates query parameters for GET /api/problems.
  */
 export function validateProblemQuery(req) {
   const errors = [];
-  const { page, limit, difficulty, topic, search } = req.query;
+  const { page, limit, difficulty, topic, search, status, sort, bookmarked } = req.query;
 
   if (page !== undefined) {
     const parsedPage = Number(page);
@@ -21,18 +32,41 @@ export function validateProblemQuery(req) {
     }
   }
 
-  if (difficulty !== undefined && typeof difficulty === 'string') {
-    if (!VALID_DIFFICULTIES.has(difficulty.toLowerCase())) {
+  if (difficulty !== undefined) {
+    if (typeof difficulty !== 'string' || !VALID_DIFFICULTIES.has(difficulty.toLowerCase())) {
       errors.push({ field: 'difficulty', message: 'Difficulty must be one of: Easy, Medium, Hard' });
     }
   }
 
-  if (topic !== undefined && typeof topic === 'string' && topic.length > 100) {
-    errors.push({ field: 'topic', message: 'Topic filter cannot exceed 100 characters' });
+  if (topic !== undefined) {
+    if (typeof topic !== 'string' || topic.length > 100) {
+      errors.push({ field: 'topic', message: 'Topic filter must be a string up to 100 characters' });
+    }
   }
 
-  if (search !== undefined && typeof search === 'string' && search.length > 100) {
-    errors.push({ field: 'search', message: 'Search term cannot exceed 100 characters' });
+  if (search !== undefined) {
+    if (typeof search !== 'string' || search.length > 100) {
+      errors.push({ field: 'search', message: 'Search term must be a string up to 100 characters' });
+    }
+  }
+
+  if (status !== undefined) {
+    if (typeof status !== 'string' || !VALID_COMPLETION_STATUSES.has(status.toLowerCase())) {
+      errors.push({ field: 'status', message: 'Status must be one of: all, solved, attempted, unsolved' });
+    }
+  }
+
+  if (sort !== undefined) {
+    if (typeof sort !== 'string' || !VALID_SORT_OPTIONS.has(sort.toLowerCase())) {
+      errors.push({
+        field: 'sort',
+        message: 'Sort must be one of: newest, oldest, title_asc, title_desc, difficulty_asc, difficulty_desc, acceptance_desc, acceptance_asc'
+      });
+    }
+  }
+
+  if (bookmarked !== undefined && bookmarked !== 'true' && bookmarked !== 'false') {
+    errors.push({ field: 'bookmarked', message: 'Bookmarked filter must be true or false' });
   }
 
   return {

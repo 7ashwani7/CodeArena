@@ -2,11 +2,14 @@ import { api } from './api';
 
 export const problemService = {
   /**
-   * Fetch paginated and filtered list of published problems
+   * Fetch paginated, filtered, and sorted list of published problems
    * @param {object} params
    * @param {string} [params.search]
    * @param {string} [params.difficulty]
    * @param {string} [params.topic]
+   * @param {string} [params.status]
+   * @param {string} [params.sort]
+   * @param {boolean} [params.bookmarked]
    * @param {number} [params.page]
    * @param {number} [params.limit]
    * @returns {Promise<{ problems: Array, meta: object }>}
@@ -21,6 +24,15 @@ export const problemService = {
     }
     if (params.topic && params.topic !== 'All') {
       searchParams.set('topic', params.topic);
+    }
+    if (params.status && params.status !== 'All') {
+      searchParams.set('status', String(params.status).toLowerCase());
+    }
+    if (params.sort && params.sort !== 'newest') {
+      searchParams.set('sort', params.sort);
+    }
+    if (params.bookmarked) {
+      searchParams.set('bookmarked', 'true');
     }
     if (params.search && params.search.trim()) {
       searchParams.set('search', params.search.trim());

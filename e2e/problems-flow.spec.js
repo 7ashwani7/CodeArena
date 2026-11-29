@@ -29,8 +29,8 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
         { input: '"A man, a plan, a canal: Panama"', output: 'true' }
       ],
       constraints: ['1 <= s.length <= 2 * 10^5'],
-      submissionCount: 15,
-      acceptedCount: 10,
+      submissionCount: 0,
+      acceptedCount: 0,
       isSolved: true,
       isBookmarked: true
     }
@@ -59,33 +59,75 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
     });
   });
 
-  test('Flow 2: Browse, search, filter and navigate problems catalogue', async ({ page }) => {
+  test('Flow 2: Browse, search, filter, sort, paginate and navigate problems catalogue', async ({ page }) => {
+    const extraProblems = Array.from({ length: 12 }, (_, idx) => ({
+      _id: `prob_extra_${idx + 1}`,
+      title: `Catalog Practice ${idx + 1}`,
+      slug: `catalog-practice-${idx + 1}`,
+      difficulty: idx % 2 === 0 ? 'Easy' : 'Medium',
+      topics: [idx % 2 === 0 ? 'Arrays & Hashing' : 'Two Pointers'],
+      submissionCount: 20 + idx,
+      acceptedCount: 10 + idx,
+      status: idx === 0 ? 'Solved' : 'Unsolved',
+      isBookmarked: false
+    }));
+
+    const fullCatalog = [...mockProblems, ...extraProblems];
+
     await page.route('**/api/problems*', async (route) => {
       const url = new URL(route.request().url());
       const search = url.searchParams.get('search') || '';
       const difficulty = url.searchParams.get('difficulty') || '';
+      const topic = url.searchParams.get('topic') || '';
+      const status = url.searchParams.get('status') || '';
+      const sort = url.searchParams.get('sort') || 'newest';
+      const pageNum = Number.parseInt(url.searchParams.get('page') || '1', 10);
+      const limit = Number.parseInt(url.searchParams.get('limit') || '10', 10);
 
-      let filtered = mockProblems;
+      let filtered = [...fullCatalog];
       if (search) {
-        filtered = filtered.filter(p => p.title.toLowerCase().includes(search.toLowerCase()));
+        filtered = filtered.filter((p) => p.title.toLowerCase().includes(search.toLowerCase()));
       }
       if (difficulty && difficulty !== 'All') {
-        filtered = filtered.filter(p => p.difficulty.toLowerCase() === difficulty.toLowerCase());
+        filtered = filtered.filter((p) => p.difficulty.toLowerCase() === difficulty.toLowerCase());
       }
+      if (topic && topic !== 'All') {
+        filtered = filtered.filter((p) => p.topics.includes(topic));
+      }
+      if (status && status !== 'all') {
+        filtered = filtered.filter((p) => {
+          const resolved = p.status || (p.isSolved ? 'Solved' : 'Unsolved');
+          return resolved.toLowerCase() === status.toLowerCase();
+        });
+      }
+      if (sort === 'title_asc') {
+        filtered.sort((a, b) => a.title.localeCompare(b.title));
+      }
+
+      const start = (pageNum - 1) * limit;
+      const paged = filtered.slice(start, start + limit);
+      const totalPages = Math.ceil(filtered.length / limit) || 1;
 
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: filtered,
+          data: paged,
           meta: {
-            page: 1,
-            limit: 10,
+            page: pageNum,
+            limit,
             totalItems: filtered.length,
-            totalPages: 1,
-            hasNextPage: false,
-            hasPrevPage: false
+            totalPages,
+            hasNextPage: pageNum < totalPages,
+            hasPrevPage: pageNum > 1,
+            facets: {
+              topics: [
+                { name: 'Arrays & Hashing', count: 7 },
+                { name: 'Two Pointers', count: 7 }
+              ],
+              difficulties: { Easy: 8, Medium: 6, Hard: 0 }
+            }
           }
         })
       });
@@ -93,9 +135,11 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
 
     await page.goto('/problems');
 
-    // 1. Initial list displays problems
+    // 1. Table displays expected columns and reliable vs unavailable acceptance rates
     await expect(page.getByText('Two Sum')).toBeVisible();
     await expect(page.getByText('Valid Palindrome')).toBeVisible();
+    await expect(page.getByText('71.4%')).toBeVisible();
+    await expect(page.getByLabel('Acceptance rate unavailable')).toHaveText('—');
 
     // 2. Search filtering
     const searchInput = page.getByPlaceholder(/search problems/i);
@@ -106,6 +150,18 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
     // Clear search
     await searchInput.fill('');
     await expect(page.getByText('Two Sum')).toBeVisible();
+
+    // 3. Filter sidebar + Pagination preserves active filter
+    await page.getByLabel('Filter by difficulty').selectOption('Easy');
+    await page.getByRole('button', { name: 'Solved', exact: true }).click();
+    await expect(page.getByText('Valid Palindrome')).toBeVisible();
+    await expect(page.getByText('Two Sum')).not.toBeVisible();
+
+    // Reset and paginate
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await expect(page.getByText('Two Sum')).toBeVisible();
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect(page.getByText('Page 2 of 2')).toBeVisible();
   });
 
   test('Flow 3: View problem details WITHOUT exposing hidden test cases in UI or Network', async ({ page }) => {

@@ -114,5 +114,7 @@ const problemSchema = new mongoose.Schema(
 problemSchema.index({ publicationStatus: 1, difficulty: 1 });
 problemSchema.index({ publicationStatus: 1, topics: 1 });
 problemSchema.index({ publicationStatus: 1, createdAt: -1 });
+problemSchema.index({ publicationStatus: 1, title: 1 });
+problemSchema.index({ publicationStatus: 1, acceptanceRate: -1, submissionCount: -1 });
 
 export const Problem = mongoose.model('Problem', problemSchema);

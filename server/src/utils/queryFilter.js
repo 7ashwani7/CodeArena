@@ -1,4 +1,11 @@
 const ALLOWED_DIFFICULTIES = new Set(['Easy', 'Medium', 'Hard']);
+const VALID_COMPLETION_STATUSES = new Set(['solved', 'attempted', 'unsolved']);
+const SIMPLE_SORT_MAP = {
+  newest: { createdAt: -1, _id: -1 },
+  oldest: { createdAt: 1, _id: 1 },
+  title_asc: { title: 1, _id: 1 },
+  title_desc: { title: -1, _id: -1 }
+};
 
 /**
  * Escapes special regex characters in a user search string to prevent regex injection.
@@ -41,4 +48,30 @@ export function buildProblemFilter(queryParams = {}, includeUnpublished = false)
   }
 
   return filter;
+}
+
+/**
+ * Resolves the requested catalog completion status filter ('solved' | 'attempted' | 'unsolved' | null).
+ */
+export function parseCatalogStatusFilter(queryParams = {}) {
+  if (typeof queryParams.status !== 'string') return null;
+  const normalized = queryParams.status.trim().toLowerCase();
+  return VALID_COMPLETION_STATUSES.has(normalized) ? normalized : null;
+}
+
+/**
+ * Resolves the catalog sort key and whether aggregation ranking is required.
+ */
+export function parseCatalogSortOption(queryParams = {}) {
+  const rawSort = typeof queryParams.sort === 'string' ? queryParams.sort.trim().toLowerCase() : 'newest';
+  if (rawSort in SIMPLE_SORT_MAP) {
+    return { key: rawSort, mode: 'find', sortSpec: SIMPLE_SORT_MAP[rawSort] };
+  }
+  if (rawSort === 'difficulty_asc' || rawSort === 'difficulty_desc') {
+    return { key: rawSort, mode: 'difficulty', direction: rawSort === 'difficulty_asc' ? 1 : -1 };
+  }
+  if (rawSort === 'acceptance_asc' || rawSort === 'acceptance_desc') {
+    return { key: rawSort, mode: 'acceptance', direction: rawSort === 'acceptance_asc' ? 1 : -1 };
+  }
+  return { key: 'newest', mode: 'find', sortSpec: SIMPLE_SORT_MAP.newest };
 }

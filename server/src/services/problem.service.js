@@ -4,31 +4,250 @@ import { ProblemProgress } from '../models/ProblemProgress.js';
 import { Bookmark } from '../models/Bookmark.js';
 import { Submission } from '../models/Submission.js';
 import { AuditLog } from '../models/AuditLog.js';
-import { buildProblemFilter } from '../utils/queryFilter.js';
+import {
+  buildProblemFilter,
+  parseCatalogStatusFilter,
+  parseCatalogSortOption
+} from '../utils/queryFilter.js';
 import { getPaginationParams, formatPaginationMeta } from '../utils/pagination.js';
 import { AppError } from '../utils/apiResponse.js';
 
 /**
- * Service to retrieve a paginated, filtered list of published problems.
- * Annotates problems with user's solved status and bookmark status if authenticated.
+ * Computes the effective acceptance rate only when reliable submission history exists.
+ */
+function formatProblemAcceptance(problem) {
+  const submissionCount = Number(problem.submissionCount || 0);
+  if (submissionCount <= 0) {
+    return {
+      acceptanceRate: null,
+      hasReliableAcceptance: false
+    };
+  }
+
+  const rate =
+    typeof problem.acceptanceRate === 'number' && !Number.isNaN(problem.acceptanceRate)
+      ? problem.acceptanceRate
+      : Math.round(((Number(problem.acceptedCount || 0) / submissionCount) * 1000)) / 10;
+
+  return {
+    acceptanceRate: Number(rate.toFixed(1)),
+    hasReliableAcceptance: true
+  };
+}
+
+/**
+ * Resolves user-specific ID constraints when filtering by completion status or bookmarks.
+ * Returns { empty: boolean, idConstraint: object | null }.
+ */
+async function resolveUserCatalogConstraints(userId, statusFilter, bookmarkedOnly) {
+  if (!statusFilter && !bookmarkedOnly) {
+    return { empty: false, idConstraint: null };
+  }
+
+  if (!userId) {
+    if (statusFilter === 'solved' || statusFilter === 'attempted' || bookmarkedOnly) {
+      return { empty: true, idConstraint: null };
+    }
+    return { empty: false, idConstraint: null };
+  }
+
+  const [progressRecords, bookmarkRecords] = await Promise.all([
+    statusFilter
+      ? ProblemProgress.find({ userId }).select('problemId status').lean()
+      : Promise.resolve([]),
+    bookmarkedOnly
+      ? Bookmark.find({ userId }).select('problemId').lean()
+      : Promise.resolve([])
+  ]);
+
+  const bookmarkedIds = bookmarkRecords.map((b) => b.problemId);
+  if (bookmarkedOnly && bookmarkedIds.length === 0) {
+    return { empty: true, idConstraint: null };
+  }
+
+  if (!statusFilter) {
+    return { empty: false, idConstraint: { $in: bookmarkedIds } };
+  }
+
+  const solvedIds = [];
+  const attemptedIds = [];
+  const interactedSet = new Set();
+
+  for (const rec of progressRecords) {
+    const idStr = rec.problemId.toString();
+    interactedSet.add(idStr);
+    if (rec.status === 'Solved') {
+      solvedIds.push(rec.problemId);
+    } else if (rec.status === 'Attempted') {
+      attemptedIds.push(rec.problemId);
+    }
+  }
+
+  const bookmarkedSet = new Set(bookmarkedIds.map((id) => id.toString()));
+
+  if (statusFilter === 'solved' || statusFilter === 'attempted') {
+    const sourceIds = statusFilter === 'solved' ? solvedIds : attemptedIds;
+    const filteredIds = bookmarkedOnly
+      ? sourceIds.filter((id) => bookmarkedSet.has(id.toString()))
+      : sourceIds;
+    if (filteredIds.length === 0) {
+      return { empty: true, idConstraint: null };
+    }
+    return { empty: false, idConstraint: { $in: filteredIds } };
+  }
+
+  // statusFilter === 'unsolved'
+  if (bookmarkedOnly) {
+    const unsolvedBookmarks = bookmarkedIds.filter((id) => !interactedSet.has(id.toString()));
+    if (unsolvedBookmarks.length === 0) {
+      return { empty: true, idConstraint: null };
+    }
+    return { empty: false, idConstraint: { $in: unsolvedBookmarks } };
+  }
+
+  const interactedIds = progressRecords.map((rec) => rec.problemId);
+  if (interactedIds.length === 0) {
+    return { empty: false, idConstraint: null };
+  }
+  return { empty: false, idConstraint: { $nin: interactedIds } };
+}
+
+/**
+ * Queries problems using either indexed `.find()` or computed sort aggregation.
+ */
+async function querySortedProblems(filter, sortOption, { skip, limit }) {
+  if (sortOption.mode === 'find') {
+    return Problem.find(filter)
+      .select('-judgeTestCases')
+      .sort(sortOption.sortSpec)
+      .skip(skip)
+      .limit(limit)
+      .lean();
+  }
+
+  if (sortOption.mode === 'difficulty') {
+    return Problem.aggregate([
+      { $match: filter },
+      {
+        $addFields: {
+          _difficultyRank: {
+            $cond: [
+              { $eq: ['$difficulty', 'Easy'] },
+              1,
+              { $cond: [{ $eq: ['$difficulty', 'Medium'] }, 2, 3] }
+            ]
+          }
+        }
+      },
+      {
+        $sort: {
+          _difficultyRank: sortOption.direction,
+          title: 1,
+          _id: 1
+        }
+      },
+      { $project: { judgeTestCases: 0, _difficultyRank: 0 } },
+      { $skip: skip },
+      { $limit: limit }
+    ]);
+  }
+
+  // sortOption.mode === 'acceptance'
+  return Problem.aggregate([
+    { $match: filter },
+    {
+      $addFields: {
+        _hasReliableAcceptance: { $cond: [{ $gt: ['$submissionCount', 0] }, 1, 0] }
+      }
+    },
+    {
+      $sort: {
+        _hasReliableAcceptance: -1,
+        acceptanceRate: sortOption.direction,
+        submissionCount: -1,
+        _id: 1
+      }
+    },
+    { $project: { judgeTestCases: 0, _hasReliableAcceptance: 0 } },
+    { $skip: skip },
+    { $limit: limit }
+  ]);
+}
+
+/**
+ * Fetches dynamic topic and difficulty facet counts from published problems in MongoDB.
+ */
+async function getCatalogFacets(includeUnpublished = false) {
+  const facetMatch = includeUnpublished ? {} : { publicationStatus: 'published' };
+  const [facetResult] = await Problem.aggregate([
+    { $match: facetMatch },
+    {
+      $facet: {
+        topics: [
+          { $unwind: '$topics' },
+          { $group: { _id: '$topics', count: { $sum: 1 } } },
+          { $sort: { count: -1, _id: 1 } },
+          { $project: { _id: 0, name: '$_id', count: 1 } }
+        ],
+        difficulties: [
+          { $group: { _id: '$difficulty', count: { $sum: 1 } } },
+          { $project: { _id: 0, name: '$_id', count: 1 } }
+        ]
+      }
+    }
+  ]);
+
+  const difficultyCounts = { Easy: 0, Medium: 0, Hard: 0 };
+  for (const item of facetResult?.difficulties || []) {
+    if (item.name in difficultyCounts) {
+      difficultyCounts[item.name] = item.count;
+    }
+  }
+
+  return {
+    topics: facetResult?.topics || [],
+    difficulties: difficultyCounts
+  };
+}
+
+/**
+ * Service to retrieve a paginated, filtered, sorted list of published problems.
+ * Annotates problems with user's solved status, bookmark status, and reliable acceptance rate.
  * Private judge test cases are strictly hidden.
  */
 export async function getProblems(queryParams = {}, { userId = null, includeUnpublished = false } = {}) {
   const filter = buildProblemFilter(queryParams, includeUnpublished);
+  const statusFilter = parseCatalogStatusFilter(queryParams);
+  const bookmarkedOnly = queryParams.bookmarked === 'true' || queryParams.bookmarked === true;
+  const sortOption = parseCatalogSortOption(queryParams);
   const { page, limit, skip } = getPaginationParams(queryParams);
 
+  const [{ empty, idConstraint }, facets] = await Promise.all([
+    resolveUserCatalogConstraints(userId, statusFilter, bookmarkedOnly),
+    getCatalogFacets(includeUnpublished)
+  ]);
+
+  if (empty) {
+    const meta = formatPaginationMeta(0, page, limit);
+    return {
+      problems: [],
+      meta: { ...meta, facets }
+    };
+  }
+
+  if (idConstraint) {
+    filter._id = idConstraint;
+  }
+
   const [rawProblems, totalItems] = await Promise.all([
-    Problem.find(filter)
-      .select('-judgeTestCases')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
+    querySortedProblems(filter, sortOption, { skip, limit }),
     Problem.countDocuments(filter)
   ]);
 
   // If user is authenticated, annotate problems with their current progress and bookmark status
-  let problems = rawProblems;
+  let progressMap = new Map();
+  let bookmarkSet = new Set();
+
   if (userId && rawProblems.length > 0) {
     const problemIds = rawProblems.map((p) => p._id);
     const [progressRecords, bookmarkRecords] = await Promise.all([
@@ -42,31 +261,22 @@ export async function getProblems(queryParams = {}, { userId = null, includeUnpu
       }).lean()
     ]);
 
-    const progressMap = new Map(
-      progressRecords.map((rec) => [rec.problemId.toString(), rec.status])
-    );
-    const bookmarkSet = new Set(
-      bookmarkRecords.map((b) => b.problemId.toString())
-    );
-
-    problems = rawProblems.map((p) => ({
-      ...p,
-      status: progressMap.get(p._id.toString()) || 'Unsolved',
-      isBookmarked: bookmarkSet.has(p._id.toString())
-    }));
-  } else {
-    problems = rawProblems.map((p) => ({
-      ...p,
-      status: 'Unsolved',
-      isBookmarked: false
-    }));
+    progressMap = new Map(progressRecords.map((rec) => [rec.problemId.toString(), rec.status]));
+    bookmarkSet = new Set(bookmarkRecords.map((b) => b.problemId.toString()));
   }
+
+  const problems = rawProblems.map((p) => ({
+    ...p,
+    ...formatProblemAcceptance(p),
+    status: userId ? progressMap.get(p._id.toString()) || 'Unsolved' : 'Unsolved',
+    isBookmarked: userId ? bookmarkSet.has(p._id.toString()) : false
+  }));
 
   const meta = formatPaginationMeta(totalItems, page, limit);
 
   return {
     problems,
-    meta
+    meta: { ...meta, facets }
   };
 }
 

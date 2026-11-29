@@ -29,8 +29,8 @@ const router = Router();
 
 /**
  * @route   GET /api/problems
- * @desc    Fetch paginated, filtered list of published problems (annotated with user status if authenticated)
- * @query   search, difficulty, topic, page, limit
+ * @desc    Fetch paginated, filtered, sorted list of published problems (annotated with user status & facets)
+ * @query   search, difficulty, topic, status, sort, bookmarked, page, limit
  * @access  Public (optionalAuth)
  */
 router.get('/', optionalAuth, validate(validateProblemQuery), listProblems);
