@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import {
@@ -216,7 +216,7 @@ export function ProblemDetailPage() {
    * Submit code for formal judging against the full test suite (including hidden test cases)
    */
   const handleSubmit = async () => {
-    if (isRunning || isSubmitting) return;
+    if (isRunning || isSubmitting || !problem) return;
 
     if (!user) {
       toast.error('Authentication is required to submit solutions. Please sign in.');
@@ -264,12 +264,12 @@ export function ProblemDetailPage() {
   };
 
   const handleSubmitRef = useRef(handleSubmit);
-  useEffect(() => {
+  useLayoutEffect(() => {
     handleSubmitRef.current = handleSubmit;
   });
 
   // Handle Ctrl+Enter (or Cmd+Enter on Mac) keyboard shortcut for submitting
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
