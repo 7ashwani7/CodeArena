@@ -4,22 +4,33 @@ import styles from './Footer.module.css';
 
 const CURRENT_YEAR = 2026;
 
-export function Footer() {
+export function Footer({ healthState }) {
+  const isHealthy = healthState?.health?.status === 'healthy';
+  const isLoading = healthState?.loading;
+
   return (
     <footer className={styles.footer}>
       <div className={styles.container}>
         <div className={styles.row}>
-          <div className={styles.brand}>
-            <Code2 size={16} />
+          <Link to="/" className={styles.brand}>
+            <span className={styles.brandIcon}>
+              <Code2 size={14} strokeWidth={2.5} />
+            </span>
             <span>CodeArena</span>
-          </div>
+          </Link>
 
           <nav className={styles.nav} aria-label="Footer Navigation">
-            <Link to="/problems" className={styles.link}>
-              Problem Catalogue
+            <Link to="/" className={styles.link}>
+              Home
             </Link>
-            <Link to="/dashboard" className={styles.link}>
-              Dashboard
+            <Link to="/problems" className={styles.link}>
+              Problems
+            </Link>
+            <Link to="/login" className={styles.link}>
+              Login
+            </Link>
+            <Link to="/register" className={styles.link}>
+              Sign Up
             </Link>
             <a
               href="/api/health"
@@ -27,22 +38,36 @@ export function Footer() {
               rel="noopener noreferrer"
               className={styles.link}
             >
-              System API
+              System Health
             </a>
-            <span className={styles.link} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+            <span className={styles.versionTag}>
               <GitBranch size={12} />
-              v1.0.0-alpha
+              v1.0.0
             </span>
           </nav>
         </div>
 
         <div className={styles.subRow}>
           <div>
-            &copy; {CURRENT_YEAR} CodeArena. High-performance coding practice platform.
+            &copy; {CURRENT_YEAR} CodeArena. Built for algorithmic practice and technical interview preparation.
           </div>
           <div className={styles.statusContainer}>
-            <span className={styles.statusDot} />
-            <span>Core Services Operational</span>
+            <span
+              className={`${styles.statusDot} ${
+                isLoading
+                  ? styles.statusLoading
+                  : isHealthy
+                  ? styles.statusHealthy
+                  : styles.statusDegraded
+              }`}
+            />
+            <span>
+              {isLoading
+                ? 'Checking API status...'
+                : isHealthy
+                ? 'Core Services Operational'
+                : 'API Standby'}
+            </span>
           </div>
         </div>
       </div>

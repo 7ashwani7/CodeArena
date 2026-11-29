@@ -12,6 +12,8 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
 
+  const closeMobile = () => setMobileOpen(false);
+
   return (
     <header className={styles.header}>
       <div className={styles.container}>
@@ -25,6 +27,15 @@ export function Navbar() {
 
           <nav className={styles.nav} aria-label="Main Navigation">
             <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                `${styles.navLink} ${isActive ? styles.active : ''}`
+              }
+            >
+              Home
+            </NavLink>
+            <NavLink
               to="/problems"
               className={({ isActive }) =>
                 `${styles.navLink} ${isActive ? styles.active : ''}`
@@ -32,14 +43,16 @@ export function Navbar() {
             >
               Problems
             </NavLink>
-            <NavLink
-              to="/dashboard"
-              className={({ isActive }) =>
-                `${styles.navLink} ${isActive ? styles.active : ''}`
-              }
-            >
-              Dashboard
-            </NavLink>
+            {isAuthenticated && (
+              <NavLink
+                to="/dashboard"
+                className={({ isActive }) =>
+                  `${styles.navLink} ${isActive ? styles.active : ''}`
+                }
+              >
+                Dashboard
+              </NavLink>
+            )}
             {isAdmin && (
               <NavLink
                 to="/admin"
@@ -93,7 +106,7 @@ export function Navbar() {
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className={styles.authButtons}>
               <Link to="/login">
                 <Button variant="ghost" size="sm">
                   Log in
@@ -112,6 +125,7 @@ export function Navbar() {
             className={styles.mobileMenuBtn}
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -119,44 +133,85 @@ export function Navbar() {
       </div>
 
       {/* Mobile Drawer */}
-      <div
-        className={`${styles.mobileDrawer} ${
-          mobileOpen ? styles.mobileDrawerOpen : ''
-        }`}
-      >
-        <NavLink
-          to="/problems"
-          className={styles.navLink}
-          onClick={() => setMobileOpen(false)}
-        >
-          Problems
-        </NavLink>
-        <NavLink
-          to="/dashboard"
-          className={styles.navLink}
-          onClick={() => setMobileOpen(false)}
-        >
-          Dashboard
-        </NavLink>
-        {isAdmin && (
+      {mobileOpen && (
+        <div className={`${styles.mobileDrawer} ${styles.mobileDrawerOpen}`}>
           <NavLink
-            to="/admin"
-            className={styles.navLink}
-            onClick={() => setMobileOpen(false)}
+            to="/"
+            end
+            className={({ isActive }) =>
+              `${styles.navLink} ${isActive ? styles.active : ''}`
+            }
+            onClick={closeMobile}
           >
-            Admin Panel
+            Home
           </NavLink>
-        )}
-        {isAuthenticated && (
           <NavLink
-            to="/profile"
-            className={styles.navLink}
-            onClick={() => setMobileOpen(false)}
+            to="/problems"
+            className={({ isActive }) =>
+              `${styles.navLink} ${isActive ? styles.active : ''}`
+            }
+            onClick={closeMobile}
           >
-            My Profile ({user?.username})
+            Problems
           </NavLink>
-        )}
-      </div>
+          {isAuthenticated ? (
+            <>
+              <NavLink
+                to="/dashboard"
+                className={({ isActive }) =>
+                  `${styles.navLink} ${isActive ? styles.active : ''}`
+                }
+                onClick={closeMobile}
+              >
+                Dashboard
+              </NavLink>
+              {isAdmin && (
+                <NavLink
+                  to="/admin"
+                  className={({ isActive }) =>
+                    `${styles.navLink} ${isActive ? styles.active : ''}`
+                  }
+                  onClick={closeMobile}
+                >
+                  Admin Panel
+                </NavLink>
+              )}
+              <NavLink
+                to="/profile"
+                className={({ isActive }) =>
+                  `${styles.navLink} ${isActive ? styles.active : ''}`
+                }
+                onClick={closeMobile}
+              >
+                My Profile ({user?.username})
+              </NavLink>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  logout();
+                  closeMobile();
+                }}
+              >
+                Sign out
+              </Button>
+            </>
+          ) : (
+            <div className={styles.mobileAuthActions}>
+              <Link to="/login" onClick={closeMobile}>
+                <Button variant="outline" size="sm" style={{ width: '100%' }}>
+                  Log in
+                </Button>
+              </Link>
+              <Link to="/register" onClick={closeMobile}>
+                <Button variant="primary" size="sm" style={{ width: '100%' }}>
+                  Sign up
+                </Button>
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
     </header>
   );
 }

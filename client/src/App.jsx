@@ -2,8 +2,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider } from './context/AuthContext';
-import { Navbar } from './components/common/Navbar/Navbar';
-import { Footer } from './components/common/Footer/Footer';
+import { MainLayout } from './layouts/MainLayout';
 import { AppRoutes } from './routes/AppRoutes';
 import { useHealthCheck } from './hooks/useHealthCheck';
 
@@ -15,11 +14,9 @@ export function App() {
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
-            <Navbar />
-            <div style={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+            <MainLayout healthState={healthState}>
               <AppRoutes healthState={healthState} />
-            </div>
-            <Footer />
+            </MainLayout>
           </BrowserRouter>
         </AuthProvider>
       </ToastProvider>

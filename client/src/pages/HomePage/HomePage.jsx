@@ -1,143 +1,137 @@
-import { Link } from 'react-router-dom';
-import { ArrowRight, Activity } from 'lucide-react';
-import { Button } from '../../components/common/Button/Button';
-import { Badge } from '../../components/common/Badge/Badge';
+import { useState, useEffect, useCallback } from 'react';
+import { Activity, RefreshCw } from 'lucide-react';
+import {
+  Hero,
+  FeatureGrid,
+  HowItWorks,
+  LanguagesSection,
+  WorkspacePreview,
+  CtaSection
+} from '../../components/home';
 import { StatusBadge } from '../../components/common/StatusBadge/StatusBadge';
-import { SAMPLE_PROBLEMS } from '../../data/sampleProblems';
+import { Button } from '../../components/common/Button/Button';
+import { problemService } from '../../services/problemService';
 import styles from './HomePage.module.css';
 
-const TOPIC_COLLECTIONS = [
-  {
-    name: 'Arrays & Hashing',
-    count: '24 Problems',
-    description: 'Hash maps, two-pointer techniques, sliding windows, and prefix sums.'
-  },
-  {
-    name: 'Dynamic Programming',
-    count: '18 Problems',
-    description: 'Memoization, tabulation, knapsack patterns, and optimal substructure.'
-  },
-  {
-    name: 'Trees & Graphs',
-    count: '20 Problems',
-    description: 'DFS/BFS traversals, lowest common ancestor, topological sorting.'
-  },
-  {
-    name: 'Linked Lists & Stack',
-    count: '15 Problems',
-    description: 'Pointers, cycles, monotonicity, and recursive data structures.'
-  }
-];
-
 export function HomePage({ healthState }) {
-  const featured = SAMPLE_PROBLEMS[0]; // Two Sum
-  const { health, loading } = healthState || {};
+  const { health, loading: healthLoading, error: healthError, latencyMs, refetch: refetchHealth } = healthState || {};
+
+  const [problems, setProblems] = useState([]);
+  const [problemsLoading, setProblemsLoading] = useState(true);
+  const [problemsError, setProblemsError] = useState(null);
+
+  const loadFeaturedProblems = useCallback(async () => {
+    setProblemsLoading(true);
+    setProblemsError(null);
+    try {
+      const res = await problemService.getProblems({ limit: 3, page: 1 });
+      setProblems(res.problems || []);
+    } catch (err) {
+      setProblemsError(err.message || 'Could not retrieve problem catalogue from API.');
+      setProblems([]);
+    } finally {
+      setProblemsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchInitial() {
+      setProblemsLoading(true);
+      setProblemsError(null);
+      try {
+        const res = await problemService.getProblems({ limit: 3, page: 1 });
+        if (isMounted) {
+          setProblems(res.problems || []);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setProblemsError(err.message || 'Could not retrieve problem catalogue from API.');
+          setProblems([]);
+        }
+      } finally {
+        if (isMounted) {
+          setProblemsLoading(false);
+        }
+      }
+    }
+
+    fetchInitial();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const featuredSlug = problems[0]?.slug || 'two-sum';
+
+  const getHealthBadgeStatus = () => {
+    if (healthLoading) return 'loading';
+    if (healthError) return 'error';
+    if (health?.status === 'healthy') return 'healthy';
+    return 'degraded';
+  };
+
+  const getHealthLabel = () => {
+    if (healthLoading) return 'Checking API...';
+    if (healthError) return 'API Offline';
+    if (health?.status === 'healthy') return latencyMs ? `API Operational (${latencyMs}ms)` : 'API Operational';
+    return 'Database Standby';
+  };
 
   return (
     <div className={styles.container}>
-      {/* Hero Section */}
-      <section className={styles.hero}>
-        <span className={styles.tagline}>Developer-First Coding Practice</span>
-        <h1 className={styles.title}>
-          Practice algorithmic problem solving in an authentic workspace.
-        </h1>
-        <p className={styles.description}>
-          CodeArena is an online practice platform designed for software engineers preparing for technical interviews. Solve algorithmic problems, inspect test case executions, and track progress across core computer science topics.
-        </p>
+      {/* 1. Hero Section */}
+      <Hero featuredSlug={featuredSlug} />
 
-        <div className={styles.heroActions}>
-          <Link to="/problems">
-            <Button variant="primary" size="lg" icon={<ArrowRight size={16} />} iconPosition="right">
-              Explore Problem Catalogue
-            </Button>
-          </Link>
-          <Link to="/dashboard">
-            <Button variant="outline" size="lg">
-              View Developer Dashboard
-            </Button>
-          </Link>
-        </div>
-      </section>
-
-      {/* Backend API Health Status Indicator */}
-      <section className={styles.diagnosticsBanner}>
+      {/* Live API & Database Diagnostic Strip */}
+      <section className={styles.diagnosticsBanner} aria-label="System Status">
         <div className={styles.diagnosticsInfo}>
-          <Activity size={18} color="var(--accent-primary)" />
+          <Activity size={16} className={styles.diagnosticsIcon} />
           <div className={styles.diagnosticsText}>
-            <strong>API Health Status:</strong> Express REST server running on port 5000 with MongoDB diagnostic inspection.
+            <strong>Execution & API Status:</strong>{' '}
+            {healthError
+              ? 'Unable to reach backend REST server.'
+              : 'Express REST service & Judge0 integration diagnostics.'}
           </div>
         </div>
-        <StatusBadge
-          status={loading ? 'loading' : health?.status === 'healthy' ? 'healthy' : 'degraded'}
-          label={loading ? 'Connecting...' : health?.status === 'healthy' ? 'API Operational' : 'Degraded (DB Standby)'}
-        />
-      </section>
-
-      {/* Featured Daily Problem */}
-      {featured && (
-        <section>
-          <div className={styles.sectionHeader}>
-            <div>
-              <h2 className={styles.sectionTitle}>Featured Problem</h2>
-              <p className={styles.sectionSubtitle}>Recommended problem to start today's practice session.</p>
-            </div>
-            <Link to="/problems" className={styles.viewAllLink}>
-              <span>All problems</span>
-              <ArrowRight size={14} />
-            </Link>
-          </div>
-
-          <div className={styles.featuredCard}>
-            <div className={styles.featuredDetails}>
-              <div className={styles.featuredBadgeRow}>
-                <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                  #{featured.number}
-                </span>
-                <Badge variant={featured.difficulty.toLowerCase()}>{featured.difficulty}</Badge>
-                <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-                  {featured.category}
-                </span>
-              </div>
-              <h3 className={styles.featuredTitle}>{featured.title}</h3>
-              <p className={styles.featuredSnippet}>
-                Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.
-              </p>
-            </div>
-
-            <Link to={`/problems/${featured.slug}`}>
-              <Button variant="primary" size="md">
-                Solve Problem
-              </Button>
-            </Link>
-          </div>
-        </section>
-      )}
-
-      {/* Topic Collections */}
-      <section>
-        <div className={styles.sectionHeader}>
-          <div>
-            <h2 className={styles.sectionTitle}>Core Topic Curations</h2>
-            <p className={styles.sectionSubtitle}>Focused sets targeting frequently asked data structures & algorithms.</p>
-          </div>
-        </div>
-
-        <div className={styles.topicGrid}>
-          {TOPIC_COLLECTIONS.map((topic) => (
-            <Link
-              key={topic.name}
-              to={`/problems?topic=${encodeURIComponent(topic.name)}`}
-              className={styles.topicCard}
+        <div className={styles.diagnosticsActions}>
+          <StatusBadge status={getHealthBadgeStatus()} label={getHealthLabel()} />
+          {refetchHealth && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={refetchHealth}
+              disabled={healthLoading}
+              aria-label="Refresh system status"
+              icon={<RefreshCw size={13} className={healthLoading ? styles.spin : ''} />}
             >
-              <div className={styles.topicTitle}>
-                <span>{topic.name}</span>
-                <span className={styles.topicCount}>{topic.count}</span>
-              </div>
-              <p className={styles.topicDescription}>{topic.description}</p>
-            </Link>
-          ))}
+              Refresh
+            </Button>
+          )}
         </div>
       </section>
+
+      {/* 2. Platform Features */}
+      <FeatureGrid />
+
+      {/* 3. How CodeArena Works */}
+      <HowItWorks />
+
+      {/* 4. Supported Programming Languages */}
+      <LanguagesSection />
+
+      {/* 5. Problem-Solving Experience Preview & Live Problems */}
+      <WorkspacePreview
+        problems={problems}
+        loading={problemsLoading}
+        error={problemsError}
+        onRetry={loadFeaturedProblems}
+      />
+
+      {/* 6. Call-to-Action Section */}
+      <CtaSection />
     </div>
   );
 }
