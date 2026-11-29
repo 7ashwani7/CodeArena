@@ -1,85 +1,48 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Target,
-  CheckCircle2,
-  TrendingUp,
   Code2,
-  ArrowRight,
   Bookmark,
   History,
   LayoutDashboard,
-  Calendar,
   AlertCircle,
-  RefreshCw,
   Trash2,
+  CheckCircle2,
   XCircle,
   Clock,
-  Filter
+  Filter,
+  RefreshCw
 } from 'lucide-react';
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid
-} from 'recharts';
-import { Button } from '../../components/common/Button/Button';
-import { Badge } from '../../components/common/Badge/Badge';
+  Button,
+  Badge,
+  Card,
+  Tabs,
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  Pagination,
+  ProblemTableSkeleton,
+  EmptyState
+} from '../../components/common';
+import {
+  DashboardMetrics,
+  ActivityCalendar,
+  TopicProgressCard,
+  ContinueSolvingCard,
+  RecentSubmissionsCard,
+  BookmarkedPreviewCard,
+  DashboardSkeleton
+} from '../../components/dashboard';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { userService } from '../../services/userService';
 import { submissionService } from '../../services/submissionService';
+import { formatDateTime, formatExecutionTime, formatMemory } from '../../utils/formatters';
 import styles from './DashboardPage.module.css';
-
-/**
- * Format ISO date string into readable local timestamp
- */
-function formatDateTime(isoString) {
-  if (!isoString) return '—';
-  try {
-    const d = new Date(isoString);
-    return d.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  } catch {
-    return isoString;
-  }
-}
-
-/**
- * Custom dark tooltip for Recharts activity chart
- */
-function CustomChartTooltip({ active, payload, label }) {
-  if (active && payload && payload.length) {
-    const total = payload[0]?.value || 0;
-    const accepted = payload[1]?.value || 0;
-    return (
-      <div
-        style={{
-          backgroundColor: 'var(--bg-surface, #1e293b)',
-          border: '1px solid var(--border-subtle, #334155)',
-          borderRadius: 'var(--radius-sm, 6px)',
-          padding: '0.5rem 0.75rem',
-          fontSize: '0.75rem',
-          color: 'var(--text-primary, #f8fafc)',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.4)'
-        }}
-      >
-        <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{label}</div>
-        <div style={{ color: 'var(--accent-text, #38bdf8)' }}>Total Submissions: {total}</div>
-        <div style={{ color: 'var(--color-easy, #22c55e)' }}>Accepted: {accepted}</div>
-      </div>
-    );
-  }
-  return null;
-}
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -96,6 +59,7 @@ export function DashboardPage() {
   const [historySubmissions, setHistorySubmissions] = useState([]);
   const [historyMeta, setHistoryMeta] = useState({ page: 1, limit: 15, totalItems: 0, totalPages: 1 });
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(null);
   const [historyFilters, setHistoryFilters] = useState({
     status: '',
     language: '',
@@ -108,6 +72,7 @@ export function DashboardPage() {
   const [bookmarks, setBookmarks] = useState([]);
   const [bookmarksMeta, setBookmarksMeta] = useState({ page: 1, limit: 20, totalItems: 0, totalPages: 1 });
   const [bookmarksLoading, setBookmarksLoading] = useState(false);
+  const [bookmarksError, setBookmarksError] = useState(null);
 
   // Fetch aggregate progress data
   const loadProgress = useCallback(async () => {
@@ -126,6 +91,7 @@ export function DashboardPage() {
   // Fetch paginated submission history with filters
   const loadHistory = useCallback(async (filters = historyFilters) => {
     setHistoryLoading(true);
+    setHistoryError(null);
     try {
       const { submissions, meta } = await submissionService.getMySubmissions({
         status: filters.status || undefined,
@@ -138,7 +104,9 @@ export function DashboardPage() {
       setHistorySubmissions(submissions);
       setHistoryMeta(meta);
     } catch (err) {
-      toast.error(err.message || 'Failed to load submissions history');
+      const msg = err.message || 'Failed to load submissions history';
+      setHistoryError(msg);
+      toast.error(msg);
     } finally {
       setHistoryLoading(false);
     }
@@ -147,12 +115,15 @@ export function DashboardPage() {
   // Fetch bookmarks
   const loadBookmarks = useCallback(async (page = 1) => {
     setBookmarksLoading(true);
+    setBookmarksError(null);
     try {
       const { bookmarks: items, meta } = await userService.getBookmarks({ page, limit: 20 });
       setBookmarks(items);
       setBookmarksMeta(meta);
     } catch (err) {
-      toast.error(err.message || 'Failed to load bookmarks');
+      const msg = err.message || 'Failed to load bookmarks';
+      setBookmarksError(msg);
+      toast.error(msg);
     } finally {
       setBookmarksLoading(false);
     }
@@ -178,7 +149,6 @@ export function DashboardPage() {
       await userService.removeBookmark(problemId);
       setBookmarks((prev) => prev.filter((b) => b.problem._id !== problemId));
       toast.info('Bookmark removed');
-      // Refresh count in progress overview if available
       setProgressData((prev) =>
         prev
           ? {
@@ -186,7 +156,10 @@ export function DashboardPage() {
               overview: {
                 ...prev.overview,
                 bookmarkedCount: Math.max(0, (prev.overview?.bookmarkedCount || 1) - 1)
-              }
+              },
+              bookmarkedProblems: (prev.bookmarkedProblems || []).filter(
+                (b) => b.problem?._id !== problemId
+              )
             }
           : prev
       );
@@ -197,6 +170,12 @@ export function DashboardPage() {
 
   const handleFilterChange = (key, value) => {
     const updated = { ...historyFilters, [key]: value, page: 1 };
+    setHistoryFilters(updated);
+    loadHistory(updated);
+  };
+
+  const handleHistoryPageChange = (newPage) => {
+    const updated = { ...historyFilters, page: newPage };
     setHistoryFilters(updated);
     loadHistory(updated);
   };
@@ -225,649 +204,300 @@ export function DashboardPage() {
     bookmarkedCount: 0
   };
 
-  const easyStats = overview.difficultyStats?.easy || overview.difficultyBreakdown?.easy || { solved: 0, total: 0 };
-  const mediumStats = overview.difficultyStats?.medium || overview.difficultyBreakdown?.medium || { solved: 0, total: 0 };
-  const hardStats = overview.difficultyStats?.hard || overview.difficultyBreakdown?.hard || { solved: 0, total: 0 };
-
   const topicProgress = progressData?.topicProgress || [];
   const activityData = progressData?.activity || [];
   const recentSubmissions = progressData?.recentSubmissions || [];
+  const continueSolving = progressData?.continueSolving || { attempted: [], recommended: [] };
+  const bookmarkedProblems = progressData?.bookmarkedProblems || [];
+  const isNewUser = overview.totalSolved === 0 && overview.submissions.total === 0;
+
+  const dashboardTabs = [
+    {
+      id: 'overview',
+      label: 'Progress & Analytics',
+      icon: <LayoutDashboard size={15} />
+    },
+    {
+      id: 'history',
+      label: 'Submission History',
+      icon: <History size={15} />,
+      badge: overview.submissions.total > 0 ? overview.submissions.total : null
+    },
+    {
+      id: 'bookmarks',
+      label: 'Bookmarked Problems',
+      icon: <Bookmark size={15} />,
+      badge: overview.bookmarkedCount > 0 ? overview.bookmarkedCount : null
+    }
+  ];
 
   return (
     <div className={styles.container}>
-      {/* Welcome Card & Profile Summary */}
-      <div className={styles.welcomeCard}>
-        <div className={styles.welcomeInfo}>
-          <h1>Developer Dashboard</h1>
-          <p>
-            Welcome back, <strong>{user?.name || user?.username || 'Engineer'}</strong> (@{user?.username}).
-            Target Role: <strong>{user?.targetRole || 'Software Engineer'}</strong>.
-          </p>
-        </div>
+      {/* 1. Welcome Card & Profile Summary */}
+      <Card bordered padding="md" className={styles.welcomeCard}>
+        <div className={styles.welcomeInner}>
+          <div className={styles.welcomeInfo}>
+            <h1>Developer Dashboard</h1>
+            <p>
+              Welcome back, <strong>{user?.name || user?.username || 'Engineer'}</strong> (@{user?.username}).
+              Target Role: <strong>{user?.targetRole || 'Software Engineer'}</strong>.
+            </p>
+          </div>
 
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <Link to="/problems">
-            <Button variant="primary" icon={<Code2 size={15} />}>
-              Solve Problems
-            </Button>
-          </Link>
-          <Link to="/profile">
-            <Button variant="outline" size="sm">
-              View Profile
-            </Button>
-          </Link>
+          <div className={styles.welcomeActions}>
+            <Link to="/problems">
+              <Button variant="primary" icon={<Code2 size={15} />}>
+                Solve Problems
+              </Button>
+            </Link>
+            <Link to="/profile">
+              <Button variant="outline" size="sm">
+                View Profile
+              </Button>
+            </Link>
+          </div>
         </div>
-      </div>
+      </Card>
 
       {/* Navigation Tabs */}
-      <div className={styles.tabNav} role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'overview'}
-          className={`${styles.tabBtn} ${activeTab === 'overview' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('overview')}
-        >
-          <LayoutDashboard size={15} />
-          <span>Progress & Analytics</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'history'}
-          className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('history')}
-        >
-          <History size={15} />
-          <span>Submission History</span>
-          {overview.submissions.total > 0 && (
-            <span className={styles.tabBadge}>{overview.submissions.total}</span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'bookmarks'}
-          className={`${styles.tabBtn} ${activeTab === 'bookmarks' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('bookmarks')}
-        >
-          <Bookmark size={15} />
-          <span>Bookmarked Problems</span>
-          {overview.bookmarkedCount > 0 && (
-            <span className={styles.tabBadge}>{overview.bookmarkedCount}</span>
-          )}
-        </button>
-      </div>
+      <Tabs
+        tabs={dashboardTabs}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        variant="underline"
+        size="md"
+      />
 
       {/* ============================================================ */}
       {/* TAB 1: OVERVIEW & ANALYTICS                                 */}
       {/* ============================================================ */}
       {activeTab === 'overview' && (
-        <>
+        <div className={styles.tabSection}>
           {loadingProgress ? (
-            <div className={styles.emptyNotice}>
-              <RefreshCw size={24} className={styles.spin} />
-              <div className={styles.emptyNoticeText}>Loading your live progress metrics...</div>
-            </div>
+            <DashboardSkeleton />
           ) : progressError ? (
-            <div
-              style={{
-                padding: '1.25rem',
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                borderRadius: 'var(--radius-md)',
-                color: 'var(--color-danger)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}
-              role="alert"
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <AlertCircle size={18} />
-                <span>{progressError}</span>
+            <Card bordered padding="md" className={styles.errorAlert} role="alert">
+              <div className={styles.errorInner}>
+                <div className={styles.errorMsgGroup}>
+                  <AlertCircle size={18} />
+                  <span>{progressError}</span>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw size={14} />}
+                  onClick={loadProgress}
+                >
+                  Retry
+                </Button>
               </div>
-              <Button variant="secondary" size="sm" onClick={loadProgress}>
-                Retry
-              </Button>
-            </div>
+            </Card>
           ) : (
             <>
-              {/* Metric Cards Grid */}
-              <div className={styles.metricsGrid}>
-                {/* Total Unique Solved */}
-                <div className={styles.statCard}>
-                  <div className={styles.statLabel}>
-                    <span>Unique Solved</span>
-                    <Target size={14} />
-                  </div>
-                  <div className={styles.statValue}>
-                    {overview.totalSolved}
-                    <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>
-                      {' '}
-                      / {overview.totalProblems}
-                    </span>
-                  </div>
-                  <div className={styles.progressBar}>
-                    <div
-                      className={styles.progressFill}
-                      style={{
-                        width: `${Math.min(100, overview.solvedPercentage)}%`,
-                        backgroundColor: 'var(--accent-primary)'
-                      }}
-                    />
-                  </div>
-                  <div className={styles.statSubtext}>
-                    {overview.solvedPercentage}% of catalogue solved
-                  </div>
-                </div>
+              {/* 2, 3, 4, 5: Unique Solved, Easy/Med/Hard Breakdown, Acceptance Rate, Total Submissions */}
+              <DashboardMetrics overview={overview} />
 
-                {/* Easy Questions Solved */}
-                <div className={styles.statCard}>
-                  <div className={styles.statLabel}>
-                    <span>Easy Questions</span>
-                    <span style={{ color: 'var(--color-easy)' }}>Easy</span>
-                  </div>
-                  <div className={styles.statValue} style={{ color: 'var(--color-easy)' }}>
-                    {easyStats.solved}
-                    <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>
-                      {' '}
-                      / {easyStats.total}
-                    </span>
-                  </div>
-                  <div className={styles.progressBar}>
-                    <div
-                      className={styles.progressFill}
-                      style={{
-                        width: `${
-                          easyStats.total > 0
-                            ? (easyStats.solved / easyStats.total) * 100
-                            : 0
-                        }%`,
-                        backgroundColor: 'var(--color-easy)'
-                      }}
-                    />
-                  </div>
-                  <div className={styles.statSubtext}>
-                    {easyStats.total > 0
-                      ? Math.round((easyStats.solved / easyStats.total) * 100)
-                      : 0}
-                    % mastered
-                  </div>
-                </div>
-
-                {/* Medium Questions Solved */}
-                <div className={styles.statCard}>
-                  <div className={styles.statLabel}>
-                    <span>Medium Questions</span>
-                    <span style={{ color: 'var(--color-medium)' }}>Medium</span>
-                  </div>
-                  <div className={styles.statValue} style={{ color: 'var(--color-medium)' }}>
-                    {mediumStats.solved}
-                    <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>
-                      {' '}
-                      / {mediumStats.total}
-                    </span>
-                  </div>
-                  <div className={styles.progressBar}>
-                    <div
-                      className={styles.progressFill}
-                      style={{
-                        width: `${
-                          mediumStats.total > 0
-                            ? (mediumStats.solved / mediumStats.total) * 100
-                            : 0
-                        }%`,
-                        backgroundColor: 'var(--color-medium)'
-                      }}
-                    />
-                  </div>
-                  <div className={styles.statSubtext}>
-                    {mediumStats.total > 0
-                      ? Math.round((mediumStats.solved / mediumStats.total) * 100)
-                      : 0}
-                    % mastered
-                  </div>
-                </div>
-
-                {/* Hard Questions Solved */}
-                <div className={styles.statCard}>
-                  <div className={styles.statLabel}>
-                    <span>Hard Questions</span>
-                    <span style={{ color: 'var(--color-hard)' }}>Hard</span>
-                  </div>
-                  <div className={styles.statValue} style={{ color: 'var(--color-hard)' }}>
-                    {hardStats.solved}
-                    <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>
-                      {' '}
-                      / {hardStats.total}
-                    </span>
-                  </div>
-                  <div className={styles.progressBar}>
-                    <div
-                      className={styles.progressFill}
-                      style={{
-                        width: `${
-                          hardStats.total > 0
-                            ? (hardStats.solved / hardStats.total) * 100
-                            : 0
-                        }%`,
-                        backgroundColor: 'var(--color-hard)'
-                      }}
-                    />
-                  </div>
-                  <div className={styles.statSubtext}>
-                    {hardStats.total > 0
-                      ? Math.round((hardStats.solved / hardStats.total) * 100)
-                      : 0}
-                    % mastered
-                  </div>
-                </div>
-
-                {/* Acceptance Rate Card */}
-                <div className={styles.statCard}>
-                  <div className={styles.statLabel}>
-                    <span>Acceptance Rate</span>
-                    <TrendingUp size={14} />
-                  </div>
-                  <div className={styles.statValue}>
-                    {overview.submissions.acceptanceRate}%
-                  </div>
-                  <div className={styles.progressBar}>
-                    <div
-                      className={styles.progressFill}
-                      style={{
-                        width: `${overview.submissions.acceptanceRate}%`,
-                        backgroundColor: 'var(--color-easy)'
-                      }}
-                    />
-                  </div>
-                  <div className={styles.statSubtext}>
-                    {overview.submissions.accepted} accepted of {overview.submissions.total} total
-                    <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      Formula: (Accepted / Total) × 100
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Two Column Grid: Activity Chart + Topic Proficiency */}
+              {/* 7 & 8: Coding Activity Calendar + Topic-Wise Progress */}
               <div className={styles.contentGrid}>
-                {/* Real Activity Over Time (Recharts) */}
-                <div className={styles.panel}>
-                  <div className={styles.panelTitle}>
-                    <span>Activity Over Time (Past 90 Days)</span>
-                    <Calendar size={16} color="var(--text-muted)" />
-                  </div>
-
-                  {activityData.length === 0 ? (
-                    <div className={styles.emptyNotice} style={{ padding: '2rem 1rem' }}>
-                      <Calendar size={32} color="var(--text-muted)" />
-                      <div className={styles.emptyNoticeTitle}>No Submission Activity Yet</div>
-                      <div className={styles.emptyNoticeText}>
-                        Your submission timeline will dynamically chart here as you solve problems.
-                      </div>
-                      <Link to="/problems" style={{ marginTop: '0.5rem' }}>
-                        <Button variant="primary" size="sm">
-                          Browse Catalogue
-                        </Button>
-                      </Link>
-                    </div>
-                  ) : (
-                    <div className={styles.chartContainer} aria-label="Submission activity timeline chart">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart
-                          data={activityData}
-                          margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                        >
-                          <defs>
-                            <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="var(--accent-primary, #38bdf8)" stopOpacity={0.4} />
-                              <stop offset="95%" stopColor="var(--accent-primary, #38bdf8)" stopOpacity={0} />
-                            </linearGradient>
-                            <linearGradient id="colorAccepted" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="var(--color-easy, #22c55e)" stopOpacity={0.4} />
-                              <stop offset="95%" stopColor="var(--color-easy, #22c55e)" stopOpacity={0} />
-                            </linearGradient>
-                          </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle, #334155)" opacity={0.5} />
-                          <XAxis
-                            dataKey="date"
-                            stroke="var(--text-muted, #94a3b8)"
-                            fontSize={11}
-                            tickLine={false}
-                          />
-                          <YAxis
-                            stroke="var(--text-muted, #94a3b8)"
-                            fontSize={11}
-                            tickLine={false}
-                            allowDecimals={false}
-                          />
-                          <Tooltip content={<CustomChartTooltip />} />
-                          <Area
-                            type="monotone"
-                            dataKey="count"
-                            name="Total Submissions"
-                            stroke="var(--accent-primary, #38bdf8)"
-                            fillOpacity={1}
-                            fill="url(#colorTotal)"
-                            strokeWidth={2}
-                          />
-                          <Area
-                            type="monotone"
-                            dataKey="accepted"
-                            name="Accepted"
-                            stroke="var(--color-easy, #22c55e)"
-                            fillOpacity={1}
-                            fill="url(#colorAccepted)"
-                            strokeWidth={2}
-                          />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-
-                {/* Topic Breakdown */}
-                <div className={styles.panel}>
-                  <div className={styles.panelTitle}>
-                    <span>Topic Progress</span>
-                    <TrendingUp size={16} color="var(--text-muted)" />
-                  </div>
-
-                  {topicProgress.length === 0 ? (
-                    <div className={styles.emptyNotice} style={{ padding: '2rem 1rem' }}>
-                      <TrendingUp size={32} color="var(--text-muted)" />
-                      <div className={styles.emptyNoticeTitle}>No Topic Data</div>
-                      <div className={styles.emptyNoticeText}>
-                        Solve problems across arrays, trees, and dynamic programming to measure topic mastery.
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '280px', overflowY: 'auto' }}>
-                      {topicProgress.map((item) => (
-                        <div key={item.topic} className={styles.topicRow}>
-                          <div className={styles.topicRowHeader}>
-                            <span className={styles.topicName}>{item.topic}</span>
-                            <span className={styles.topicScore}>
-                              {item.solved} / {item.total} ({item.percentage}%)
-                            </span>
-                          </div>
-                          <div className={styles.progressBar}>
-                            <div
-                              className={styles.progressFill}
-                              style={{
-                                width: `${item.percentage}%`,
-                                backgroundColor:
-                                  item.percentage > 70
-                                    ? 'var(--color-easy)'
-                                    : item.percentage > 30
-                                    ? 'var(--color-medium)'
-                                    : 'var(--accent-primary)'
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <ActivityCalendar activityData={activityData} />
+                <TopicProgressCard topicProgress={topicProgress} />
               </div>
 
-              {/* Recent Submissions Feed */}
-              <div className={styles.panel}>
-                <div className={styles.panelTitle}>
-                  <span>Recent Submissions</span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('history')}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--accent-text)',
-                      fontSize: '0.8125rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.25rem'
-                    }}
-                  >
-                    <span>View all submissions</span>
-                    <ArrowRight size={13} />
-                  </button>
-                </div>
-
-                {recentSubmissions.length === 0 ? (
-                  <div className={styles.emptyNotice} style={{ padding: '2rem 1rem' }}>
-                    <History size={32} color="var(--text-muted)" />
-                    <div className={styles.emptyNoticeTitle}>No Submissions Yet</div>
-                    <div className={styles.emptyNoticeText}>
-                      When you submit solutions in the workspace, your submission verdicts will appear here.
-                    </div>
-                  </div>
-                ) : (
-                  <div className={styles.submissionsList}>
-                    {recentSubmissions.map((sub) => {
-                      const prob = sub.problemId || {};
-                      const isAccepted = sub.status === 'Accepted';
-
-                      return (
-                        <div key={sub._id} className={styles.submissionItem}>
-                          <div>
-                            <Link to={`/problems/${prob.slug || ''}`} className={styles.submissionTitle}>
-                              {prob.title || 'Unknown Problem'}
-                            </Link>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '2px' }}>
-                              {sub.language} · {formatDateTime(sub.createdAt)}
-                            </div>
-                          </div>
-
-                          <div className={styles.submissionMeta}>
-                            {isAccepted ? (
-                              <Badge variant="easy" icon={<CheckCircle2 size={12} />}>
-                                Accepted
-                              </Badge>
-                            ) : (
-                              <Badge variant="hard" icon={<XCircle size={12} />}>
-                                {sub.status}
-                              </Badge>
-                            )}
-                            <span
-                              style={{
-                                fontFamily: 'var(--font-mono)',
-                                fontSize: '0.75rem',
-                                color: 'var(--text-muted)'
-                              }}
-                            >
-                              {sub.executionTimeMs != null ? `${sub.executionTimeMs} ms` : '—'}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+              {/* 9 & 10: Continue Solving / Recommendations + Bookmarked Problems Preview */}
+              <div className={styles.secondaryGrid}>
+                <ContinueSolvingCard
+                  continueSolving={continueSolving}
+                  isNewUser={isNewUser}
+                />
+                <BookmarkedPreviewCard
+                  bookmarkedProblems={bookmarkedProblems}
+                  totalBookmarked={overview.bookmarkedCount}
+                  onOpenBookmarksTab={() => setActiveTab('bookmarks')}
+                />
               </div>
+
+              {/* 6: Recent Submissions Feed */}
+              <RecentSubmissionsCard
+                recentSubmissions={recentSubmissions}
+                onViewAll={() => setActiveTab('history')}
+              />
             </>
           )}
-        </>
+        </div>
       )}
 
       {/* ============================================================ */}
       {/* TAB 2: SUBMISSION HISTORY                                    */}
       {/* ============================================================ */}
       {activeTab === 'history' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        <div className={styles.tabSection}>
           {/* Filter Bar */}
-          <div className={styles.filterBar}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-muted)' }}>
-              <Filter size={15} />
-              <span style={{ fontSize: '0.8125rem', fontWeight: 600 }}>Filter:</span>
-            </div>
-
-            {/* Status Filter */}
-            <select
-              className={styles.filterInput}
-              value={historyFilters.status}
-              onChange={(e) => handleFilterChange('status', e.target.value)}
-              aria-label="Filter by submission status"
-            >
-              <option value="">All Statuses</option>
-              <option value="Accepted">Accepted</option>
-              <option value="Wrong Answer">Wrong Answer</option>
-              <option value="Time Limit Exceeded">Time Limit Exceeded</option>
-              <option value="Memory Limit Exceeded">Memory Limit Exceeded</option>
-              <option value="Runtime Error">Runtime Error</option>
-              <option value="Compilation Error">Compilation Error</option>
-            </select>
-
-            {/* Language Filter */}
-            <select
-              className={styles.filterInput}
-              value={historyFilters.language}
-              onChange={(e) => handleFilterChange('language', e.target.value)}
-              aria-label="Filter by programming language"
-            >
-              <option value="">All Languages</option>
-              <option value="javascript">JavaScript</option>
-              <option value="python">Python</option>
-              <option value="cpp">C++</option>
-              <option value="java">Java</option>
-            </select>
-
-            {/* Start Date */}
-            <input
-              type="date"
-              className={styles.filterInput}
-              value={historyFilters.startDate}
-              onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              aria-label="Filter by start date"
-              title="Start Date"
-            />
-
-            {/* End Date */}
-            <input
-              type="date"
-              className={styles.filterInput}
-              value={historyFilters.endDate}
-              onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              aria-label="Filter by end date"
-              title="End Date"
-            />
-
-            {(historyFilters.status ||
-              historyFilters.language ||
-              historyFilters.startDate ||
-              historyFilters.endDate) && (
-              <Button variant="ghost" size="sm" onClick={handleResetHistoryFilters}>
-                Reset Filters
-              </Button>
-            )}
-          </div>
-
-          {/* Submissions Table */}
-          {historyLoading ? (
-            <div className={styles.emptyNotice}>
-              <RefreshCw size={24} className={styles.spin} />
-              <div className={styles.emptyNoticeText}>Loading submissions history...</div>
-            </div>
-          ) : historySubmissions.length === 0 ? (
-            <div className={styles.emptyNotice}>
-              <History size={36} color="var(--text-muted)" />
-              <div className={styles.emptyNoticeTitle}>No Submissions Match Filters</div>
-              <div className={styles.emptyNoticeText}>
-                No evaluated submissions match your current filters. Try resetting the filters or submit a solution to view it here.
+          <Card bordered padding="sm" className={styles.filterBarCard}>
+            <div className={styles.filterBar}>
+              <div className={styles.filterLabelGroup}>
+                <Filter size={15} />
+                <span>Filter:</span>
               </div>
+
+              <select
+                className={styles.filterInput}
+                value={historyFilters.status}
+                onChange={(e) => handleFilterChange('status', e.target.value)}
+                aria-label="Filter by submission status"
+              >
+                <option value="">All Statuses</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Wrong Answer">Wrong Answer</option>
+                <option value="Time Limit Exceeded">Time Limit Exceeded</option>
+                <option value="Memory Limit Exceeded">Memory Limit Exceeded</option>
+                <option value="Runtime Error">Runtime Error</option>
+                <option value="Compilation Error">Compilation Error</option>
+              </select>
+
+              <select
+                className={styles.filterInput}
+                value={historyFilters.language}
+                onChange={(e) => handleFilterChange('language', e.target.value)}
+                aria-label="Filter by programming language"
+              >
+                <option value="">All Languages</option>
+                <option value="javascript">JavaScript</option>
+                <option value="python">Python</option>
+                <option value="cpp">C++</option>
+                <option value="java">Java</option>
+              </select>
+
+              <input
+                type="date"
+                className={styles.filterInput}
+                value={historyFilters.startDate}
+                onChange={(e) => handleFilterChange('startDate', e.target.value)}
+                aria-label="Filter by start date"
+                title="Start Date"
+              />
+
+              <input
+                type="date"
+                className={styles.filterInput}
+                value={historyFilters.endDate}
+                onChange={(e) => handleFilterChange('endDate', e.target.value)}
+                aria-label="Filter by end date"
+                title="End Date"
+              />
+
+              {(historyFilters.status ||
+                historyFilters.language ||
+                historyFilters.startDate ||
+                historyFilters.endDate) && (
+                <Button variant="ghost" size="sm" onClick={handleResetHistoryFilters}>
+                  Reset Filters
+                </Button>
+              )}
             </div>
+          </Card>
+
+          {historyLoading ? (
+            <ProblemTableSkeleton rows={6} />
+          ) : historyError ? (
+            <Card bordered padding="md" className={styles.errorAlert} role="alert">
+              <div className={styles.errorInner}>
+                <div className={styles.errorMsgGroup}>
+                  <AlertCircle size={18} />
+                  <span>{historyError}</span>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw size={14} />}
+                  onClick={() => loadHistory()}
+                >
+                  Retry
+                </Button>
+              </div>
+            </Card>
+          ) : historySubmissions.length === 0 ? (
+            <EmptyState
+              icon={<History size={28} />}
+              title="No Submissions Match Filters"
+              description="No evaluated submissions match your current filters. Try resetting the filters or submit a solution to view it here."
+              actionLabel={
+                historyFilters.status ||
+                historyFilters.language ||
+                historyFilters.startDate ||
+                historyFilters.endDate
+                  ? 'Reset Filters'
+                  : undefined
+              }
+              onAction={handleResetHistoryFilters}
+            />
           ) : (
             <>
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Problem</th>
-                      <th>Verdict</th>
-                      <th>Language</th>
-                      <th>Runtime</th>
-                      <th>Memory</th>
-                      <th>Date</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historySubmissions.map((sub) => {
-                      const prob = sub.problemId || {};
-                      const isAccepted = sub.status === 'Accepted';
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead>Problem</TableHead>
+                    <TableHead>Verdict</TableHead>
+                    <TableHead>Language</TableHead>
+                    <TableHead>Runtime</TableHead>
+                    <TableHead>Memory</TableHead>
+                    <TableHead>Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {historySubmissions.map((sub) => {
+                    const prob = sub.problemId || {};
+                    const isAccepted = sub.status === 'Accepted';
 
-                      return (
-                        <tr key={sub._id}>
-                          <td>
+                    return (
+                      <TableRow key={sub._id}>
+                        <TableCell>
+                          <div className={styles.tableProblemCell}>
                             <Link to={`/problems/${prob.slug || ''}`} className={styles.submissionTitle}>
                               {prob.title || 'Untitled Problem'}
                             </Link>
                             {prob.difficulty && (
-                              <Badge
-                                variant={prob.difficulty.toLowerCase()}
-                                style={{ marginLeft: '0.5rem', fontSize: '0.6875rem' }}
-                              >
+                              <Badge variant={prob.difficulty.toLowerCase()}>
                                 {prob.difficulty}
                               </Badge>
                             )}
-                          </td>
-                          <td>
-                            {isAccepted ? (
-                              <Badge variant="easy" icon={<CheckCircle2 size={12} />}>
-                                Accepted
-                              </Badge>
-                            ) : (
-                              <Badge variant="hard" icon={<XCircle size={12} />}>
-                                {sub.status}
-                              </Badge>
-                            )}
-                          </td>
-                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>
-                            {sub.language}
-                          </td>
-                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>
-                            {sub.executionTimeMs != null ? `${sub.executionTimeMs} ms` : '—'}
-                          </td>
-                          <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>
-                            {sub.memoryUsageKb != null ? `${(sub.memoryUsageKb / 1024).toFixed(1)} MB` : '—'}
-                          </td>
-                          <td style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem' }}>
-                            {formatDateTime(sub.createdAt)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {isAccepted ? (
+                            <Badge variant="easy" icon={<CheckCircle2 size={12} />}>
+                              Accepted
+                            </Badge>
+                          ) : (
+                            <Badge variant="hard" icon={<XCircle size={12} />}>
+                              {sub.status}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className={styles.monoCell}>{sub.language}</TableCell>
+                        <TableCell className={styles.monoCell}>
+                          {formatExecutionTime(sub.executionTimeMs)}
+                        </TableCell>
+                        <TableCell className={styles.monoCell}>
+                          {formatMemory(sub.memoryUsageKb)}
+                        </TableCell>
+                        <TableCell className={styles.dateCell}>
+                          {formatDateTime(sub.createdAt)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
 
-              {/* Pagination controls */}
               <div className={styles.paginationBar}>
-                <div>
+                <span>
                   Page {historyMeta.page} of {historyMeta.totalPages} ({historyMeta.totalItems} total submissions)
-                </div>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!historyMeta.hasPrevPage}
-                    onClick={() => handleFilterChange('page', historyMeta.page - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!historyMeta.hasNextPage}
-                    onClick={() => handleFilterChange('page', historyMeta.page + 1)}
-                  >
-                    Next
-                  </Button>
-                </div>
+                </span>
+                <Pagination
+                  currentPage={historyMeta.page}
+                  totalPages={historyMeta.totalPages}
+                  onPageChange={handleHistoryPageChange}
+                />
               </div>
             </>
           )}
@@ -878,63 +508,69 @@ export function DashboardPage() {
       {/* TAB 3: BOOKMARKS                                             */}
       {/* ============================================================ */}
       {activeTab === 'bookmarks' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        <div className={styles.tabSection}>
           {bookmarksLoading ? (
-            <div className={styles.emptyNotice}>
-              <RefreshCw size={24} className={styles.spin} />
-              <div className={styles.emptyNoticeText}>Loading your bookmarked challenges...</div>
-            </div>
-          ) : bookmarks.length === 0 ? (
-            <div className={styles.emptyNotice}>
-              <Bookmark size={36} color="var(--text-muted)" />
-              <div className={styles.emptyNoticeTitle}>No Bookmarked Problems</div>
-              <div className={styles.emptyNoticeText}>
-                Bookmark problems from the Problem Catalogue or workspace to build your personalized revision list.
-              </div>
-              <Link to="/problems" style={{ marginTop: '0.5rem' }}>
-                <Button variant="primary" size="sm">
-                  Explore Problems
+            <ProblemTableSkeleton rows={5} />
+          ) : bookmarksError ? (
+            <Card bordered padding="md" className={styles.errorAlert} role="alert">
+              <div className={styles.errorInner}>
+                <div className={styles.errorMsgGroup}>
+                  <AlertCircle size={18} />
+                  <span>{bookmarksError}</span>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw size={14} />}
+                  onClick={() => loadBookmarks()}
+                >
+                  Retry
                 </Button>
-              </Link>
-            </div>
+              </div>
+            </Card>
+          ) : bookmarks.length === 0 ? (
+            <EmptyState
+              icon={<Bookmark size={28} />}
+              title="No Bookmarked Problems"
+              description="Bookmark problems from the Problem Catalogue or workspace to build your personalized revision list."
+            />
           ) : (
             <>
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Status</th>
-                    <th>Problem Title</th>
-                    <th>Difficulty</th>
-                    <th>Topics</th>
-                    <th>Bookmarked At</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead width={48}>Status</TableHead>
+                    <TableHead>Problem Title</TableHead>
+                    <TableHead>Difficulty</TableHead>
+                    <TableHead>Topics</TableHead>
+                    <TableHead>Bookmarked At</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {bookmarks.map((b) => {
                     const prob = b.problem || {};
                     const isSolved = prob.status === 'Solved';
 
                     return (
-                      <tr key={b.bookmarkId || prob._id}>
-                        <td style={{ width: 44 }}>
+                      <TableRow key={b.bookmarkId || prob._id}>
+                        <TableCell>
                           {isSolved ? (
                             <CheckCircle2 size={16} color="var(--color-easy)" title="Solved" />
                           ) : (
-                            <Clock size={16} color="var(--text-muted)" title="Unsolved" />
+                            <Clock size={16} color="var(--color-text-muted)" title="Unsolved" />
                           )}
-                        </td>
-                        <td>
+                        </TableCell>
+                        <TableCell>
                           <Link to={`/problems/${prob.slug}`} className={styles.submissionTitle}>
                             {prob.title}
                           </Link>
-                        </td>
-                        <td>
+                        </TableCell>
+                        <TableCell>
                           <Badge variant={prob.difficulty?.toLowerCase()}>{prob.difficulty}</Badge>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        </TableCell>
+                        <TableCell>
+                          <div className={styles.topicsWrap}>
                             {Array.isArray(prob.topics) &&
                               prob.topics.slice(0, 3).map((t) => (
                                 <Badge key={t} variant="tag">
@@ -942,12 +578,12 @@ export function DashboardPage() {
                                 </Badge>
                               ))}
                           </div>
-                        </td>
-                        <td style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem' }}>
+                        </TableCell>
+                        <TableCell className={styles.dateCell}>
                           {formatDateTime(b.bookmarkedAt)}
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', gap: '0.5rem' }}>
+                        </TableCell>
+                        <TableCell align="right">
+                          <div className={styles.bookmarkActions}>
                             <Link to={`/problems/${prob.slug}`}>
                               <Button variant="secondary" size="sm">
                                 Practice
@@ -956,45 +592,32 @@ export function DashboardPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              icon={<Trash2 size={13} color="var(--color-danger)" />}
+                              icon={<Trash2 size={14} color="var(--color-danger)" />}
                               onClick={() => handleRemoveBookmark(prob._id)}
                               title="Remove bookmark"
+                              aria-label="Remove bookmark"
                             />
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
 
-            {bookmarksMeta.totalPages > 1 && (
-              <div className={styles.paginationBar}>
-                <div>
-                  Page {bookmarksMeta.page} of {bookmarksMeta.totalPages} ({bookmarksMeta.totalItems} bookmarks)
+              {bookmarksMeta.totalPages > 1 && (
+                <div className={styles.paginationBar}>
+                  <span>
+                    Page {bookmarksMeta.page} of {bookmarksMeta.totalPages} ({bookmarksMeta.totalItems} bookmarks)
+                  </span>
+                  <Pagination
+                    currentPage={bookmarksMeta.page}
+                    totalPages={bookmarksMeta.totalPages}
+                    onPageChange={(p) => loadBookmarks(p)}
+                  />
                 </div>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!bookmarksMeta.hasPrevPage}
-                    onClick={() => loadBookmarks(bookmarksMeta.page - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!bookmarksMeta.hasNextPage}
-                    onClick={() => loadBookmarks(bookmarksMeta.page + 1)}
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            )}
-          </>
+              )}
+            </>
           )}
         </div>
       )}

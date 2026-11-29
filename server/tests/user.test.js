@@ -110,7 +110,7 @@ describe('User Dashboard, Progress Tracking & Bookmarks Suite', () => {
         .expect(200);
 
       expect(res.body.success).toBe(true);
-      const { overview, topicProgress, activity, recentSubmissions } = res.body.data;
+      const { overview, topicProgress, activity, recentSubmissions, continueSolving, bookmarkedProblems } = res.body.data;
 
       // Overview checks
       expect(overview.totalSolved).toBe(0);
@@ -135,6 +135,13 @@ describe('User Dashboard, Progress Tracking & Bookmarks Suite', () => {
       // Empty lists
       expect(activity).toEqual([]);
       expect(recentSubmissions).toEqual([]);
+      expect(bookmarkedProblems).toEqual([]);
+
+      // Recommended problems for new users should start with Easy published problems and never include drafts
+      expect(continueSolving.attempted).toEqual([]);
+      expect(continueSolving.recommended.length).toBe(3);
+      expect(continueSolving.recommended[0].difficulty).toBe('Easy');
+      expect(continueSolving.recommended.some((p) => p.slug === 'unpublished-draft-problem')).toBe(false);
     });
 
     it('calculates correct metrics, acceptance rate, and topic progress for a user with mixed submission results', async () => {
@@ -194,7 +201,7 @@ describe('User Dashboard, Progress Tracking & Bookmarks Suite', () => {
         .set('Cookie', userACookie)
         .expect(200);
 
-      const { overview, topicProgress, activity, recentSubmissions } = res.body.data;
+      const { overview, topicProgress, activity, recentSubmissions, continueSolving } = res.body.data;
 
       // Overview checks: 1 solved out of 3 published
       expect(overview.totalSolved).toBe(1);
@@ -208,6 +215,12 @@ describe('User Dashboard, Progress Tracking & Bookmarks Suite', () => {
       expect(overview.submissions.total).toBe(4);
       expect(overview.submissions.accepted).toBe(2);
       expect(overview.submissions.acceptanceRate).toBe(50.0);
+
+      // Continue Solving should list the attempted mediumProblem and recommend only the untouched hardProblem
+      expect(continueSolving.attempted.length).toBe(1);
+      expect(continueSolving.attempted[0].slug).toBe('medium-add-two-numbers');
+      expect(continueSolving.recommended.length).toBe(1);
+      expect(continueSolving.recommended[0].slug).toBe('hard-merge-k-lists');
 
       // Topic progress: Arrays should be 1/1 (100%), Linked Lists should be 0/2 (0%)
       const arrays = topicProgress.find((t) => t.topic === 'Arrays');

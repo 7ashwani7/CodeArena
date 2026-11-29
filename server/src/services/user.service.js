@@ -136,8 +136,75 @@ export const userService = {
       .limit(10)
       .lean();
 
-    // 7. Bookmarks count
-    const bookmarkedCount = await Bookmark.countDocuments({ userId: userObjectId });
+    // 7. Bookmarks count & top bookmarks preview
+    const [bookmarkedCount, recentBookmarks] = await Promise.all([
+      Bookmark.countDocuments({ userId: userObjectId }),
+      Bookmark.find({ userId: userObjectId })
+        .populate({
+          path: 'problemId',
+          select: 'title slug difficulty topics publicationStatus'
+        })
+        .sort({ createdAt: -1 })
+        .limit(4)
+        .lean()
+    ]);
+
+    const validRecentBookmarks = recentBookmarks.filter(
+      (b) => b.problemId && b.problemId.publicationStatus === 'published'
+    );
+
+    // 8. Continue Solving: Attempted (unsolved) problems + Real Recommended Unsolved problems
+    const [allUserProgress, attemptedRecords] = await Promise.all([
+      ProblemProgress.find({ userId: userObjectId }).select('problemId status').lean(),
+      ProblemProgress.find({ userId: userObjectId, status: 'Attempted' })
+        .populate({
+          path: 'problemId',
+          select: 'title slug difficulty topics publicationStatus'
+        })
+        .sort({ updatedAt: -1 })
+        .limit(4)
+        .lean()
+    ]);
+
+    const progressStatusMap = new Map(
+      allUserProgress.map((p) => [p.problemId.toString(), p.status])
+    );
+
+    const attemptedProblems = attemptedRecords
+      .filter((r) => r.problemId && r.problemId.publicationStatus === 'published')
+      .map((r) => ({
+        _id: r.problemId._id,
+        title: r.problemId.title,
+        slug: r.problemId.slug,
+        difficulty: r.problemId.difficulty,
+        topics: r.problemId.topics || [],
+        attemptsCount: r.attemptsCount || 1,
+        lastAttemptedAt: r.updatedAt
+      }));
+
+    const interactedIds = allUserProgress.map((p) => p.problemId);
+    const difficultyRank = { Easy: 1, Medium: 2, Hard: 3 };
+    const untouchedProblems = await Problem.find({
+      publicationStatus: 'published',
+      _id: { $nin: interactedIds }
+    })
+      .select('title slug difficulty topics acceptanceRate')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const recommendedRaw = untouchedProblems
+      .sort((a, b) => (difficultyRank[a.difficulty] || 4) - (difficultyRank[b.difficulty] || 4))
+      .slice(0, 4);
+
+    const bookmarkedProblems = validRecentBookmarks.map((b) => ({
+      bookmarkId: b._id,
+      bookmarkedAt: b.createdAt,
+      problem: {
+        ...b.problemId,
+        status: progressStatusMap.get(b.problemId._id.toString()) || 'Unsolved',
+        isBookmarked: true
+      }
+    }));
 
     return {
       overview: {
@@ -161,7 +228,12 @@ export const userService = {
       },
       topicProgress,
       activity,
-      recentSubmissions
+      recentSubmissions,
+      continueSolving: {
+        attempted: attemptedProblems,
+        recommended: recommendedRaw
+      },
+      bookmarkedProblems
     };
   },
 

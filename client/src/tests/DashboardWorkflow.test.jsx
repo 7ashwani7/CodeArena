@@ -127,6 +127,15 @@ describe('Dashboard & Progress Tracking Features', () => {
     expect(screen.getByText(/Formula: \(Accepted \/ Total\) × 100/i)).toBeInTheDocument();
     expect(screen.getByText(/3 accepted of 6 total/i)).toBeInTheDocument();
 
+    // Check Total Submissions card
+    expect(screen.getByText('Total Submissions')).toBeInTheDocument();
+    expect(screen.getByText('3 Accepted')).toBeInTheDocument();
+
+    // Check Activity Calendar heatmap and Trend Chart toggle
+    expect(screen.getByRole('grid', { name: /90-day coding activity heatmap/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Trend Chart/i }));
+    expect(screen.getByLabelText(/Submission activity timeline chart/i)).toBeInTheDocument();
+
     // Check topic progress
     expect(screen.getByText('Arrays')).toBeInTheDocument();
     expect(screen.getByText(/2 \/ 4 \(50%\)/i)).toBeInTheDocument();
@@ -136,8 +145,17 @@ describe('Dashboard & Progress Tracking Features', () => {
     expect(screen.getByText(/42 ms/i)).toBeInTheDocument();
   });
 
-  it('displays clean empty states for new user with zero submissions', async () => {
-    userService.getUserProgress.mockResolvedValueOnce(mockEmptyProgress);
+  it('displays clean empty states, getting started guidance, and recommended DB problems for new user', async () => {
+    userService.getUserProgress.mockResolvedValueOnce({
+      ...mockEmptyProgress,
+      continueSolving: {
+        attempted: [],
+        recommended: [
+          { _id: 'rec-1', title: 'Valid Parentheses', slug: 'valid-parentheses', difficulty: 'Easy', topics: ['Stack'] }
+        ]
+      },
+      bookmarkedProblems: []
+    });
 
     renderWithProviders(<DashboardPage />);
 
@@ -145,9 +163,55 @@ describe('Dashboard & Progress Tracking Features', () => {
       expect(screen.getByText('0% of catalogue solved')).toBeInTheDocument();
     });
 
-    // Verify empty state banners
+    // Verify empty state banners & empty calendar
+    expect(screen.getByRole('grid', { name: /90-day coding activity heatmap/i })).toBeInTheDocument();
     expect(screen.getByText('No Submission Activity Yet')).toBeInTheDocument();
     expect(screen.getByText('No Submissions Yet')).toBeInTheDocument();
+
+    // Verify Getting Started guide and real recommended problem
+    expect(screen.getByText(/Getting Started Guide/i)).toBeInTheDocument();
+    expect(screen.getByText('Valid Parentheses')).toBeInTheDocument();
+  });
+
+  it('displays loading skeleton initially and recovers via Retry on API error', async () => {
+    userService.getUserProgress
+      .mockRejectedValueOnce(new Error('Database connection unavailable'))
+      .mockResolvedValueOnce(mockProgressWithData);
+
+    renderWithProviders(<DashboardPage />);
+
+    // Error alert renders after rejection
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Database connection unavailable/i);
+
+    // Retry triggers reload and displays metrics
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+    expect(await screen.findByText('3 Accepted')).toBeInTheDocument();
+  });
+
+  it('displays attempted problems in Continue Solving and bookmarked preview on overview', async () => {
+    userService.getUserProgress.mockResolvedValueOnce({
+      ...mockProgressWithData,
+      continueSolving: {
+        attempted: [
+          { _id: 'att-1', title: 'Longest Substring', slug: 'longest-substring', difficulty: 'Medium', topics: ['Sliding Window'], attemptsCount: 2 }
+        ],
+        recommended: []
+      },
+      bookmarkedProblems: [
+        {
+          bookmarkId: 'bm-preview-1',
+          problem: { _id: 'bm-p-1', title: 'Merge Intervals', slug: 'merge-intervals', difficulty: 'Medium', status: 'Unsolved' }
+        }
+      ]
+    });
+
+    renderWithProviders(<DashboardPage />);
+
+    expect(await screen.findByText('Continue Solving')).toBeInTheDocument();
+    expect(screen.getByText('Longest Substring')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Resume/i })).toBeInTheDocument();
+    expect(screen.getByText('Merge Intervals')).toBeInTheDocument();
   });
 
   it('switches to Submission History tab, renders filters, and fetches paginated submissions', async () => {
