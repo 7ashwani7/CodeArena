@@ -1,39 +1,24 @@
 .skeleton {
-  background-color: var(--border-subtle);
-  border-radius: var(--radius-xs);
-  position: relative;
-  overflow: hidden;
-}
-
-.skeleton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
   background: linear-gradient(
     90deg,
-    transparent,
-    rgba(255, 255, 255, 0.05),
-    transparent
+    var(--color-surface) 0%,
+    var(--color-surface-secondary) 50%,
+    var(--color-surface) 100%
   );
-  animation: shimmer 1.5s infinite;
-}
-
-[data-theme="light"] .skeleton::after {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(0, 0, 0, 0.05),
-    transparent
-  );
-}
-
-@keyframes shimmer {
-  100% {
-    transform: translateX(100%);
-  }
+  background-size: 200% 100%;
+  border-radius: var(--radius-sm);
+  animation: shimmer 1.5s ease-in-out infinite;
 }
 
 .circle {
   border-radius: 50%;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }

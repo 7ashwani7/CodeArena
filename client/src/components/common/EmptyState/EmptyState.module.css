@@ -4,29 +4,36 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 3.5rem 1.5rem;
-  background-color: var(--bg-surface);
-  border: 1px dashed var(--border-muted);
+  padding: var(--space-10) var(--space-4);
+  background-color: var(--color-surface);
+  border: 1px dashed var(--color-border);
   border-radius: var(--radius-md);
-  margin: 1.5rem 0;
+  width: 100%;
 }
 
 .iconWrapper {
-  color: var(--text-muted);
-  margin-bottom: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-secondary);
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-3);
 }
 
 .title {
-  font-size: 1.125rem;
+  font-size: var(--text-md);
   font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 0.35rem;
+  color: var(--color-text-primary);
+  margin: 0 0 var(--space-1) 0;
 }
 
 .description {
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  max-width: 420px;
-  margin-bottom: 1.25rem;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  max-width: 380px;
+  margin: 0 0 var(--space-4) 0;
   line-height: 1.5;
 }

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, useMemo } from 'react';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 import styles from './Toast.module.css';
 
 const ToastContext = createContext(null);
@@ -25,6 +25,7 @@ export function ToastProvider({ children }) {
   const toast = useMemo(() => ({
     success: (msg, dur) => addToast(msg, 'success', dur),
     error: (msg, dur) => addToast(msg, 'error', dur),
+    warning: (msg, dur) => addToast(msg, 'warning', dur),
     info: (msg, dur) => addToast(msg, 'info', dur)
   }), [addToast]);
 
@@ -37,7 +38,8 @@ export function ToastProvider({ children }) {
             <span className={styles.icon}>
               {t.type === 'success' && <CheckCircle2 size={16} color="var(--color-success)" />}
               {t.type === 'error' && <AlertCircle size={16} color="var(--color-danger)" />}
-              {t.type === 'info' && <Info size={16} color="var(--accent-primary)" />}
+              {t.type === 'warning' && <AlertTriangle size={16} color="var(--color-warning)" />}
+              {t.type === 'info' && <Info size={16} color="var(--color-accent)" />}
             </span>
             <span className={styles.message}>{t.message}</span>
             <button
