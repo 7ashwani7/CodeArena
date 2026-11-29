@@ -78,6 +78,7 @@ function renderWorkspace({ user = DEMO_AUTH_USER } = {}) {
 describe('Coding Workspace & Submission Workflow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage?.clear?.();
     problemService.getProblemBySlug.mockResolvedValue(MOCK_PROBLEM);
   });
 

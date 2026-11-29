@@ -1,6 +1,4 @@
-import Editor from '@monaco-editor/react';
 import {
-  RotateCcw,
   Play,
   Check,
   CheckCircle2,
@@ -11,25 +9,28 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { Button } from '../common/Button/Button';
-import { Select } from '../common/Select/Select';
+import {
+  MonacoCodeEditor,
+  EditorToolbar,
+  CustomInputPanel
+} from '../editor';
 import styles from './CodeWorkspacePanel.module.css';
 
-const MONACO_LANGUAGE_MAP = {
-  cpp: 'cpp',
-  python: 'python',
-  java: 'java',
-  javascript: 'javascript'
-};
-
 /**
- * Right-pane interactive code workspace encapsulating the Monaco Editor integration boundary,
- * language selector, template reset, sample test inspector, and Judge0 Run/Submit runner drawer.
+ * Right-pane interactive code workspace combining EditorToolbar, MonacoCodeEditor,
+ * Custom Input panel, sample testcases, and execution drawer prepared for Phase 09.
  */
 export function CodeWorkspacePanel({
   editorContainerRef,
   supportedLanguages,
   language,
   onLanguageChange,
+  fontSize = 13,
+  onFontSizeChange,
+  isDirty = false,
+  copied = false,
+  onFormatCode,
+  onCopyCode,
   currentCode,
   theme,
   onCodeChange,
@@ -40,13 +41,16 @@ export function CodeWorkspacePanel({
   activeSampleCase,
   onActiveSampleCaseChange,
   sampleTestCases,
+  customInput = '',
+  onCustomInputChange,
   isRunning,
   isSubmitting,
   runResult,
   submissionResult,
   judgeConfigError,
   onRunCode,
-  onSubmit
+  onSubmit,
+  loadTimeoutMs
 }) {
   return (
     <section
@@ -55,59 +59,34 @@ export function CodeWorkspacePanel({
       id="coding-workspace"
       aria-label="Coding workspace"
     >
-      {/* Editor Header Toolbar */}
-      <div className={styles.editorHeader}>
-        <div className={styles.editorControls}>
-          <Select
-            options={supportedLanguages}
-            value={language}
-            onChange={(e) => onLanguageChange(e.target.value)}
-            style={{ height: '28px', fontSize: '0.8125rem' }}
-            aria-label="Select programming language"
-          />
-        </div>
+      {/* Editor Toolbar: Language, Font Size, Format, Copy, Reset */}
+      <EditorToolbar
+        supportedLanguages={supportedLanguages}
+        language={language}
+        onLanguageChange={onLanguageChange}
+        fontSize={fontSize}
+        onFontSizeChange={onFontSizeChange}
+        isDirty={isDirty}
+        copied={copied}
+        onFormatCode={onFormatCode}
+        onCopyCode={onCopyCode}
+        onResetCode={onResetCode}
+      />
 
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<RotateCcw size={12} />}
-          onClick={onResetCode}
-          title="Reset code template"
-        >
-          Reset
-        </Button>
-      </div>
-
-      {/* Monaco Editor Canvas with Explicit Placeholder Fallback */}
-      <div className={styles.editorBody} data-testid="code-editor-container">
-        <Editor
-          height="100%"
-          onMount={onEditorMount}
-          language={MONACO_LANGUAGE_MAP[language] || 'javascript'}
+      {/* Reusable Monaco Editor with Theme Sync & Failure Fallback */}
+      <div className={styles.editorBody}>
+        <MonacoCodeEditor
+          language={language}
           value={currentCode}
-          theme={theme === 'dark' ? 'vs-dark' : 'light'}
+          theme={theme}
+          fontSize={fontSize}
           onChange={onCodeChange}
-          loading={
-            <div className={styles.editorPlaceholder} role="status">
-              <Terminal size={18} />
-              <span>Initializing code editor ({language})...</span>
-            </div>
-          }
-          options={{
-            minimap: { enabled: false },
-            fontSize: 13,
-            fontFamily: 'var(--font-mono)',
-            lineNumbers: 'on',
-            scrollBeyondLastLine: false,
-            automaticLayout: true,
-            tabSize: 2,
-            cursorBlinking: 'smooth',
-            padding: { top: 12, bottom: 12 }
-          }}
+          onMount={onEditorMount}
+          loadTimeoutMs={loadTimeoutMs}
         />
       </div>
 
-      {/* Bottom Runner Drawer */}
+      {/* Bottom Drawer: Sample Testcases, Custom Input, Run Result, Submission Result */}
       <div className={styles.runnerDrawer}>
         <div className={styles.drawerTabList} role="tablist" aria-label="Execution results">
           <button
@@ -118,6 +97,15 @@ export function CodeWorkspacePanel({
             onClick={() => onDrawerTabChange('testcase')}
           >
             Sample Testcases
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={drawerTab === 'customInput'}
+            className={`${styles.drawerTabItem} ${drawerTab === 'customInput' ? styles.drawerTabItemActive : ''}`}
+            onClick={() => onDrawerTabChange('customInput')}
+          >
+            Custom Input {customInput?.trim() ? '•' : ''}
           </button>
           <button
             type="button"
@@ -179,6 +167,15 @@ export function CodeWorkspacePanel({
                 </div>
               </div>
             </div>
+          )}
+
+          {drawerTab === 'customInput' && (
+            <CustomInputPanel
+              value={customInput}
+              onChange={onCustomInputChange}
+              sampleInput={sampleTestCases[0]?.input || ''}
+              onClear={() => onCustomInputChange?.('')}
+            />
           )}
 
           {drawerTab === 'runResult' && (

@@ -282,4 +282,62 @@ test.describe('E2E Flow 2 & 3: Problem Browsing & Hidden Test Case Protection', 
     await expect(page.getByRole('heading', { name: 'Problem Not Found' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Return to Catalogue' })).toBeVisible();
   });
+
+  test('Flow 3b: Editor supports language templates, font sizing, copy, and custom input panel across tabs', async ({ page }) => {
+    await page.route('**/api/problems/two-sum', async (route) => {
+      const publicData = {
+        _id: 'prob_editor',
+        title: 'Two Sum',
+        slug: 'two-sum',
+        difficulty: 'Easy',
+        topics: ['Arrays & Hashing'],
+        description: 'Find two indices summing to target.',
+        constraints: ['2 <= nums.length <= 10^4'],
+        examples: [{ input: '[2,7,11,15]\n9', output: '[0,1]' }],
+        starterCode: {
+          javascript: 'function twoSum(nums, target) {}',
+          python: 'class Solution:\n    def twoSum(self, nums, target):\n        pass',
+          cpp: 'class Solution {\npublic:\n};',
+          java: 'class Solution {\n}'
+        }
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: publicData })
+      });
+    });
+
+    await page.route('**/api/submissions/me*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: [] })
+      });
+    });
+
+    await page.goto('/problems/two-sum');
+    await expect(page.getByRole('heading', { name: 'Two Sum' })).toBeVisible();
+
+    // Font size controls
+    await expect(page.getByTestId('editor-font-size')).toHaveText('13px');
+    await page.getByRole('button', { name: 'Increase font size' }).click();
+    await expect(page.getByTestId('editor-font-size')).toHaveText('14px');
+
+    // Language switcher includes C++, Java, Python, JavaScript
+    const langSelect = page.getByLabel('Select programming language');
+    await langSelect.selectOption('cpp');
+    await langSelect.selectOption('java');
+    await langSelect.selectOption('python');
+
+    // Custom Input panel preserves input across tabs
+    await page.getByRole('tab', { name: /Custom Input/i }).click();
+    await page.getByRole('button', { name: 'Use Example 1' }).click();
+    const stdinBox = page.getByLabel('Custom test input');
+    await expect(stdinBox).toHaveValue('[2,7,11,15]\n9');
+
+    await page.getByRole('tab', { name: /Sample Testcases/i }).click();
+    await page.getByRole('tab', { name: /Custom Input/i }).click();
+    await expect(page.getByLabel('Custom test input')).toHaveValue('[2,7,11,15]\n9');
+  });
 });

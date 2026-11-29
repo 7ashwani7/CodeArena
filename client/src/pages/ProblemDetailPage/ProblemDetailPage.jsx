@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
+import { ConfirmationDialog } from '../../components/common/ConfirmationDialog/ConfirmationDialog';
 import {
   ProblemSpecification,
   ProblemSubmissionsTab,
@@ -26,14 +27,21 @@ import { problemService } from '../../services/problemService';
 import { submissionService } from '../../services/submissionService';
 import { userService } from '../../services/userService';
 import { formatProblemAcceptance } from '../../utils/formatters';
+import {
+  SUPPORTED_LANGUAGES,
+  EDITOR_FONT_MIN,
+  EDITOR_FONT_MAX,
+  getStarterTemplate,
+  getSavedFontSize,
+  saveFontSize,
+  getSavedCodeDraft,
+  saveCodeDraft,
+  clearCodeDraft,
+  getSavedCustomInput,
+  saveCustomInput,
+  formatSourceCodeFallback
+} from '../../utils/editorStorage';
 import styles from './ProblemDetailPage.module.css';
-
-const SUPPORTED_LANGUAGES = [
-  { value: 'javascript', label: 'JavaScript (Node.js)' },
-  { value: 'python', label: 'Python 3' },
-  { value: 'cpp', label: 'C++ (g++)' },
-  { value: 'java', label: 'Java (OpenJDK)' }
-];
 
 export function ProblemDetailPage({ invalidPath = false }) {
   const { slug, '*': wildcardSlug } = useParams();
@@ -42,7 +50,9 @@ export function ProblemDetailPage({ invalidPath = false }) {
   const { theme } = useTheme();
   const { user } = useAuth();
   const editorContainerRef = useRef(null);
+  const monacoEditorRef = useRef(null);
   const loadedSubmissionsProblemRef = useRef(null);
+  const copyTimerRef = useRef(null);
 
   const [problem, setProblem] = useState(null);
   const [loading, setLoading] = useState(!invalidPath);
@@ -58,6 +68,10 @@ export function ProblemDetailPage({ invalidPath = false }) {
   // Editor states
   const [language, setLanguage] = useState('javascript');
   const [customCodes, setCustomCodes] = useState({});
+  const [fontSize, setFontSize] = useState(() => getSavedFontSize());
+  const [copied, setCopied] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [customInput, setCustomInput] = useState('');
 
   // Runner & judging states
   const [drawerTab, setDrawerTab] = useState('testcase');
@@ -89,12 +103,15 @@ export function ProblemDetailPage({ invalidPath = false }) {
     setActiveSampleCase(0);
     setActiveTab('description');
     setMySubmissions([]);
+    setResetConfirmOpen(false);
     loadedSubmissionsProblemRef.current = null;
 
     try {
       const data = await problemService.getProblemBySlug(problemSlug);
       setProblem(data);
       setIsBookmarked(Boolean(data.isBookmarked));
+      const storageId = data._id || data.id || data.slug;
+      setCustomInput(getSavedCustomInput(storageId));
     } catch (err) {
       setError(err.message || 'Failed to load problem');
       setProblem(null);
@@ -136,6 +153,12 @@ export function ProblemDetailPage({ invalidPath = false }) {
     loadSubmissions();
   }, [user, problem, loadSubmissions]);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const handleToggleBookmark = async () => {
     if (!user) {
       toast.info('Please sign in to bookmark problems');
@@ -159,27 +182,129 @@ export function ProblemDetailPage({ invalidPath = false }) {
     }
   };
 
-  // Derived code
-  const codeKey = problem ? `${problem._id || problem.id || problem.slug}_${language}` : '';
-  const currentCode = problem
-    ? customCodes[codeKey] ?? (problem.starterCode?.[language] || '')
-    : '';
+  // Problem/language starter template, saved draft resolution, and accidental-loss tracking
+  const problemStorageId = problem ? problem._id || problem.id || problem.slug : '';
+  const codeKey = problemStorageId ? `${problemStorageId}_${language}` : '';
+  const starterTemplate = useMemo(
+    () => (problem ? getStarterTemplate(problem, language) : ''),
+    [problem, language]
+  );
+
+  const currentCode = useMemo(() => {
+    if (!problem || !codeKey) return '';
+    if (Object.hasOwn(customCodes, codeKey)) {
+      return customCodes[codeKey];
+    }
+    const savedDraft = getSavedCodeDraft(problemStorageId, language);
+    return savedDraft !== null ? savedDraft : starterTemplate;
+  }, [problem, codeKey, customCodes, problemStorageId, language, starterTemplate]);
+
+  const isCurrentDirty = Boolean(problem && currentCode !== starterTemplate);
+
+  // Guard browser refresh/close if any active buffer has unsaved edits relative to starter code
+  useEffect(() => {
+    if (!isCurrentDirty) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isCurrentDirty]);
 
   const handleCodeChange = (val) => {
-    if (!codeKey) return;
+    if (!codeKey || !problemStorageId) return;
+    const nextCode = typeof val === 'string' ? val : '';
     setCustomCodes((prev) => ({
       ...prev,
-      [codeKey]: val || ''
+      [codeKey]: nextCode
     }));
+
+    if (nextCode === starterTemplate) {
+      clearCodeDraft(problemStorageId, language);
+    } else {
+      saveCodeDraft(problemStorageId, language, nextCode);
+    }
   };
 
-  const handleResetCode = () => {
-    if (!problem || !codeKey) return;
+  const handleLanguageChange = (nextLang) => {
+    setLanguage(nextLang);
+    setRunResult(null);
+    setSubmissionResult(null);
+    setJudgeConfigError(null);
+  };
+
+  const handleFontSizeChange = (nextSize) => {
+    const clamped = Math.min(EDITOR_FONT_MAX, Math.max(EDITOR_FONT_MIN, nextSize));
+    setFontSize(clamped);
+    saveFontSize(clamped);
+  };
+
+  const handleFormatCode = async () => {
+    if (!problem) return;
+    try {
+      const formatAction = monacoEditorRef.current?.getAction?.('editor.action.formatDocument');
+      if (formatAction && (typeof formatAction.isSupported !== 'function' || formatAction.isSupported())) {
+        await formatAction.run();
+        toast.success('Code formatted');
+        return;
+      }
+    } catch {
+      // Fall back cleanly below
+    }
+
+    const formatted = formatSourceCodeFallback(currentCode, language);
+    if (formatted !== currentCode) {
+      handleCodeChange(formatted);
+      toast.success('Code formatted');
+    } else {
+      toast.info('Formatting is already clean');
+    }
+  };
+
+  const handleCopyCode = async () => {
+    if (!currentCode) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(currentCode);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+      setCopied(true);
+      toast.success('Code copied to clipboard');
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error('Unable to copy code in this browser context');
+    }
+  };
+
+  const confirmResetCode = () => {
+    if (!problem || !codeKey || !problemStorageId) return;
     setCustomCodes((prev) => ({
       ...prev,
-      [codeKey]: problem.starterCode?.[language] || ''
+      [codeKey]: starterTemplate
     }));
+    clearCodeDraft(problemStorageId, language);
+    setResetConfirmOpen(false);
     toast.info('Starter template restored');
+  };
+
+  const handleRequestReset = () => {
+    if (!problem) return;
+    if (!isCurrentDirty) {
+      toast.info('Already using the default starter template');
+      return;
+    }
+    setResetConfirmOpen(true);
+  };
+
+  const handleCustomInputChange = (val) => {
+    const nextVal = typeof val === 'string' ? val : '';
+    setCustomInput(nextVal);
+    if (problemStorageId) {
+      saveCustomInput(problemStorageId, nextVal);
+    }
   };
 
   const scrollToWorkspace = () => {
@@ -297,9 +422,12 @@ export function ProblemDetailPage({ invalidPath = false }) {
   }, []);
 
   const handleEditorMount = (editor, monaco) => {
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-      handleSubmitRef.current();
-    });
+    monacoEditorRef.current = editor;
+    if (monaco?.KeyMod?.CtrlCmd && monaco?.KeyCode?.Enter && typeof editor?.addCommand === 'function') {
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+        handleSubmitRef.current();
+      });
+    }
   };
 
   // Loading State
@@ -378,6 +506,8 @@ export function ProblemDetailPage({ invalidPath = false }) {
   const isSolved = resolvedStatus === 'Solved';
   const isAttempted = resolvedStatus === 'Attempted';
   const acceptanceRateDisplay = formatProblemAcceptance(problem);
+  const activeLanguageLabel =
+    SUPPORTED_LANGUAGES.find((l) => l.value === language)?.label || language;
 
   return (
     <div className={styles.pageContainer}>
@@ -416,7 +546,7 @@ export function ProblemDetailPage({ invalidPath = false }) {
 
       {/* Main Dual-Pane Workspace */}
       <div className={styles.splitWorkspace}>
-        {/* Left Pane: Problem Title, Metadata, Description, Formats, Constraints, Examples, Explanation, Related */}
+        {/* Left Pane: Problem Specification */}
         <section className={styles.leftPanel} aria-label="Problem specification">
           <div className={styles.problemHeader}>
             <h1 className={styles.problemTitle}>{problem.title}</h1>
@@ -500,27 +630,30 @@ export function ProblemDetailPage({ invalidPath = false }) {
           </div>
         </section>
 
-        {/* Right Pane: Code Workspace & Judge0 Runner */}
+        {/* Right Pane: Monaco Code Editor & Workspace */}
         <CodeWorkspacePanel
           editorContainerRef={editorContainerRef}
           supportedLanguages={SUPPORTED_LANGUAGES}
           language={language}
-          onLanguageChange={(nextLang) => {
-            setLanguage(nextLang);
-            setRunResult(null);
-            setSubmissionResult(null);
-            setJudgeConfigError(null);
-          }}
+          onLanguageChange={handleLanguageChange}
+          fontSize={fontSize}
+          onFontSizeChange={handleFontSizeChange}
+          isDirty={isCurrentDirty}
+          copied={copied}
+          onFormatCode={handleFormatCode}
+          onCopyCode={handleCopyCode}
           currentCode={currentCode}
           theme={theme}
           onCodeChange={handleCodeChange}
           onEditorMount={handleEditorMount}
-          onResetCode={handleResetCode}
+          onResetCode={handleRequestReset}
           drawerTab={drawerTab}
           onDrawerTabChange={setDrawerTab}
           activeSampleCase={activeSampleCase}
           onActiveSampleCaseChange={setActiveSampleCase}
           sampleTestCases={sampleTestCases}
+          customInput={customInput}
+          onCustomInputChange={handleCustomInputChange}
           isRunning={isRunning}
           isSubmitting={isSubmitting}
           runResult={runResult}
@@ -530,6 +663,18 @@ export function ProblemDetailPage({ invalidPath = false }) {
           onSubmit={handleSubmit}
         />
       </div>
+
+      {/* Confirmation Dialog to prevent accidental loss on Reset */}
+      <ConfirmationDialog
+        isOpen={resetConfirmOpen}
+        title="Reset Code Template?"
+        message={`This will discard your edited ${activeLanguageLabel} code and restore the starter template for "${problem.title}".`}
+        confirmText="Reset Code"
+        cancelText="Keep Coding"
+        variant="warning"
+        onConfirm={confirmResetCode}
+        onCancel={() => setResetConfirmOpen(false)}
+      />
     </div>
   );
 }

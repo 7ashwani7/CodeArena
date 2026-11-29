@@ -95,6 +95,7 @@ function renderWithProviders(ui, { initialEntries = ['/'], user = null } = {}) {
 describe('Problem Browsing & Management Experience', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage?.clear?.();
   });
 
   describe('Problem Catalogue (ProblemsPage)', () => {
