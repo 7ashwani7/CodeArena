@@ -17,6 +17,18 @@ if (typeof window !== 'undefined') {
     }
   }
 
+  if (window.sessionStorage) {
+    try {
+      Object.defineProperty(globalThis, 'sessionStorage', {
+        value: window.sessionStorage,
+        writable: true,
+        configurable: true
+      });
+    } catch {
+      globalThis.sessionStorage = window.sessionStorage;
+    }
+  }
+
   window.ResizeObserver = class ResizeObserver {
     observe() {}
     unobserve() {}

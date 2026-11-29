@@ -60,16 +60,22 @@ export function hashToken(rawToken) {
 
 /**
  * HTTP-only cookie configuration for authentication session token
+ * @param {boolean} [rememberMe=true] - Persist cookie across browser restarts
  * @returns {import('express').CookieOptions}
  */
-export function getAuthCookieOptions() {
-  return {
+export function getAuthCookieOptions(rememberMe = true) {
+  const options = {
     httpOnly: true, // Inaccessible to JavaScript (XSS protection)
     secure: env.isProduction, // HTTPS required in production
-    sameSite: env.isProduction ? 'none' : 'lax', // 'none' required for cross-domain cookie delivery (e.g. Vercel -> Render)
-    path: '/',
-    maxAge: SESSION_EXPIRY_MS
+    sameSite: env.isProduction ? 'none' : 'lax', // 'none' required for cross-domain cookie delivery
+    path: '/'
   };
+
+  if (rememberMe !== false) {
+    options.maxAge = SESSION_EXPIRY_MS;
+  }
+
+  return options;
 }
 
 /**
@@ -83,5 +89,19 @@ export function getCsrfCookieOptions() {
     sameSite: env.isProduction ? 'none' : 'lax',
     path: '/',
     maxAge: SESSION_EXPIRY_MS
+  };
+}
+
+/**
+ * Cookie clear options matching creation attributes (without maxAge/expires)
+ * @param {boolean} [httpOnly=true]
+ * @returns {import('express').CookieOptions}
+ */
+export function getClearCookieOptions(httpOnly = true) {
+  return {
+    httpOnly,
+    secure: env.isProduction,
+    sameSite: env.isProduction ? 'none' : 'lax',
+    path: '/'
   };
 }

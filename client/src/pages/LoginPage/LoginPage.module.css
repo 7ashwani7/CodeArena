@@ -1,65 +1,104 @@
 .container {
   max-width: 420px;
-  margin: 3.5rem auto 4rem;
-  padding: 0 1.25rem;
+  margin: var(--space-12) auto var(--space-16);
+  padding: 0 var(--space-5);
   width: 100%;
 }
 
 .card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  padding: 2rem;
+  padding: var(--space-8);
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--space-6);
   box-shadow: var(--shadow-sm);
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-1);
   text-align: center;
 }
 
 .title {
-  font-size: 1.375rem;
+  font-size: var(--text-xl);
   font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+  letter-spacing: -0.015em;
+  margin: 0;
 }
 
 .subtitle {
-  font-size: 0.875rem;
-  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.errorAlert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.errorAlertIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: var(--space-4);
 }
 
 .rowBetween {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.8125rem;
+  font-size: var(--text-xs);
 }
 
 .checkboxLabel {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  color: var(--text-secondary);
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
   cursor: pointer;
   user-select: none;
 }
 
+.checkboxLabel input {
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.forgotLink {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-accent-text);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.forgotLink:hover {
+  text-decoration: underline;
+}
+
 .link {
-  color: var(--accent-text);
-  font-size: 0.8125rem;
+  color: var(--color-accent-text);
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 
 .link:hover {
@@ -69,12 +108,11 @@
 .divider {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  color: var(--text-muted);
-  font-size: 0.75rem;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  margin: 0.25rem 0;
 }
 
 .divider::before,
@@ -82,24 +120,37 @@
   content: '';
   flex: 1;
   height: 1px;
-  background-color: var(--border-subtle);
+  background-color: var(--color-border);
+}
+
+.demoActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .demoBanner {
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
+  background-color: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  padding: 0.75rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  line-height: 1.4;
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  line-height: 1.45;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-1-5);
+}
+
+.demoBannerHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--color-text-secondary);
 }
 
 .footer {
   text-align: center;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
 }

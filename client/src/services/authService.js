@@ -1,4 +1,4 @@
-import { api, setAuthToken } from './api';
+import { api, setAuthToken, setCsrfToken } from './api';
 
 /**
  * Authentication API Service connecting frontend with backend auth endpoints
@@ -21,7 +21,10 @@ export const authService = {
       name
     });
     if (response.data?.token) {
-      setAuthToken(response.data.token);
+      setAuthToken(response.data.token, true);
+    }
+    if (response.data?.csrfToken) {
+      setCsrfToken(response.data.csrfToken);
     }
     return response.data;
   },
@@ -31,15 +34,20 @@ export const authService = {
    * @param {object} credentials
    * @param {string} credentials.email - Email address or username
    * @param {string} credentials.password
+   * @param {boolean} [credentials.rememberMe=true]
    * @returns {Promise<{ user: object }>}
    */
-  async login({ email, password }) {
+  async login({ email, password, rememberMe = true }) {
     const response = await api.post('/auth/login', {
       email,
-      password
+      password,
+      rememberMe
     });
     if (response.data?.token) {
-      setAuthToken(response.data.token);
+      setAuthToken(response.data.token, rememberMe);
+    }
+    if (response.data?.csrfToken) {
+      setCsrfToken(response.data.csrfToken);
     }
     return response.data;
   },
@@ -53,6 +61,7 @@ export const authService = {
       await api.post('/auth/logout', {});
     } finally {
       setAuthToken(null);
+      setCsrfToken(null);
     }
   },
 

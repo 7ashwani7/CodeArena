@@ -4,25 +4,45 @@
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
-function getStorage() {
+let memoryCsrfToken = null;
+
+function getLocalStorageSafe() {
   if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
   if (typeof globalThis !== 'undefined' && globalThis.localStorage) return globalThis.localStorage;
   return null;
 }
 
-export function getAuthToken() {
-  const storage = getStorage();
-  return storage ? storage.getItem('codearena_jwt') : null;
+function getSessionStorageSafe() {
+  if (typeof window !== 'undefined' && window.sessionStorage) return window.sessionStorage;
+  if (typeof globalThis !== 'undefined' && globalThis.sessionStorage) return globalThis.sessionStorage;
+  return null;
 }
 
-export function setAuthToken(token) {
-  const storage = getStorage();
-  if (!storage) return;
+export function getAuthToken() {
+  const local = getLocalStorageSafe();
+  const session = getSessionStorageSafe();
+  return session?.getItem('codearena_jwt') || local?.getItem('codearena_jwt') || null;
+}
+
+export function setAuthToken(token, rememberMe = true) {
+  const local = getLocalStorageSafe();
+  const session = getSessionStorageSafe();
   if (token) {
-    storage.setItem('codearena_jwt', token);
+    if (rememberMe !== false) {
+      local?.setItem('codearena_jwt', token);
+      session?.removeItem('codearena_jwt');
+    } else {
+      session?.setItem('codearena_jwt', token);
+      local?.removeItem('codearena_jwt');
+    }
   } else {
-    storage.removeItem('codearena_jwt');
+    local?.removeItem('codearena_jwt');
+    session?.removeItem('codearena_jwt');
   }
+}
+
+export function setCsrfToken(token) {
+  memoryCsrfToken = token || null;
 }
 
 export class ApiError extends Error {
@@ -54,7 +74,7 @@ export async function request(endpoint, options = {}) {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${BASE_URL}${cleanEndpoint}`;
 
-  const csrfToken = getCsrfTokenFromCookie();
+  const csrfToken = getCsrfTokenFromCookie() || memoryCsrfToken;
   const authToken = getAuthToken();
 
   const defaultHeaders = {
@@ -74,7 +94,6 @@ export async function request(endpoint, options = {}) {
     // Ensures HTTP-only authentication cookies are sent and received
     credentials: options.credentials || 'include'
   };
-
 
   try {
     const response = await fetch(url, config);

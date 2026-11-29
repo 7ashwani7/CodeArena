@@ -41,8 +41,14 @@ const userSchema = new mongoose.Schema(
       },
       default: 'user'
     },
+    avatar: {
+      type: String,
+      trim: true,
+      default: ''
+    },
     avatarUrl: {
       type: String,
+      trim: true,
       default: ''
     },
     bio: {
@@ -62,6 +68,7 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
     toJSON: {
       transform(doc, ret) {
+        ret.avatar = ret.avatar || ret.avatarUrl || '';
         delete ret.passwordHash;
         delete ret.__v;
         return ret;

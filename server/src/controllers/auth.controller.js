@@ -6,7 +6,8 @@ import {
   AUTH_COOKIE_NAME,
   CSRF_COOKIE_NAME,
   getAuthCookieOptions,
-  getCsrfCookieOptions
+  getCsrfCookieOptions,
+  getClearCookieOptions
 } from '../utils/token.js';
 
 /**
@@ -24,7 +25,7 @@ export async function register(req, res, next) {
     });
 
     // Set secure HTTP-only authentication cookie
-    res.cookie(AUTH_COOKIE_NAME, result.jwtToken, getAuthCookieOptions());
+    res.cookie(AUTH_COOKIE_NAME, result.jwtToken, getAuthCookieOptions(true));
 
     // Issue anti-CSRF token cookie
     const csrfToken = crypto.randomBytes(32).toString('hex');
@@ -60,8 +61,8 @@ export async function login(req, res, next) {
       ipAddress: req.ip || ''
     });
 
-    // Set secure HTTP-only authentication cookie
-    res.cookie(AUTH_COOKIE_NAME, result.jwtToken, getAuthCookieOptions());
+    // Set secure HTTP-only authentication cookie (session-scoped if rememberMe is false)
+    res.cookie(AUTH_COOKIE_NAME, result.jwtToken, getAuthCookieOptions(validatedData.rememberMe));
 
     // Issue anti-CSRF token cookie
     const csrfToken = crypto.randomBytes(32).toString('hex');
@@ -93,9 +94,9 @@ export async function logout(req, res, next) {
       await authService.logoutUser(req.sessionHash);
     }
 
-    // Clear HTTP-only and CSRF cookies
-    res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
-    res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
+    // Clear HTTP-only and CSRF cookies with matching attributes
+    res.clearCookie(AUTH_COOKIE_NAME, getClearCookieOptions(true));
+    res.clearCookie(CSRF_COOKIE_NAME, getClearCookieOptions(false));
 
     return sendSuccess(res, null, 'Signed out successfully');
   } catch (error) {

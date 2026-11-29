@@ -1,62 +1,97 @@
 .container {
   max-width: 440px;
-  margin: 3rem auto 4rem;
-  padding: 0 1.25rem;
+  margin: var(--space-12) auto var(--space-16);
+  padding: 0 var(--space-5);
   width: 100%;
 }
 
 .card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  padding: 2rem;
+  padding: var(--space-8);
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--space-6);
   box-shadow: var(--shadow-sm);
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-1);
   text-align: center;
 }
 
 .title {
-  font-size: 1.375rem;
+  font-size: var(--text-xl);
   font-weight: 700;
-  color: var(--text-primary);
-  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+  letter-spacing: -0.015em;
+  margin: 0;
 }
 
 .subtitle {
-  font-size: 0.875rem;
-  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.errorAlert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.errorAlertIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: var(--space-4);
+}
+
+.termsWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .termsLabel {
   display: inline-flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
   cursor: pointer;
-  line-height: 1.4;
+  line-height: 1.45;
+  user-select: none;
 }
 
 .termsLabel input {
-  margin-top: 3px;
+  margin-top: 2px;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.termsError {
+  color: var(--color-danger);
+  font-size: var(--text-xs);
 }
 
 .link {
-  color: var(--accent-text);
+  color: var(--color-accent-text);
+  font-weight: 500;
 }
 
 .link:hover {
@@ -65,6 +100,6 @@
 
 .footer {
   text-align: center;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
 }

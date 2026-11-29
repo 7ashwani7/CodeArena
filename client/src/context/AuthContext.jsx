@@ -12,6 +12,7 @@ export const DEMO_USER = {
   bio: 'Software engineer preparing for full-stack systems and algorithmic interviews.',
   targetRole: 'Full-Stack Software Engineer',
   joinedDate: 'October 2026',
+  avatar: '',
   avatarUrl: '',
   solvedCount: 42,
   stats: {
@@ -75,10 +76,10 @@ export function AuthProvider({ children, initialUser = null, autoRestore = true 
   /**
    * Log in user with credentials and set user state
    */
-  const login = async ({ email, password }) => {
+  const login = async ({ email, password, rememberMe = true }) => {
     setLoading(true);
     try {
-      const data = await authService.login({ email, password });
+      const data = await authService.login({ email, password, rememberMe });
       setUser(data.user);
       setSessionExpired(false);
       return { success: true, user: data.user };

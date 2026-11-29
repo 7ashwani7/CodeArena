@@ -15,7 +15,7 @@ const DUMMY_HASH = '$2a$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy
 /**
  * Register a new user and generate a session
  */
-export async function registerUser({ username, email, password, name, userAgent = '', ipAddress = '' }) {
+export async function registerUser({ username, email, password, name, avatar = '', userAgent = '', ipAddress = '' }) {
   // Check for duplicate email or username
   const existingUser = await User.findOne({
     $or: [{ email }, { username }]
@@ -37,6 +37,8 @@ export async function registerUser({ username, email, password, name, userAgent 
     email,
     passwordHash,
     name: name || '',
+    avatar: avatar || '',
+    avatarUrl: avatar || '',
     role: 'user'
   });
 

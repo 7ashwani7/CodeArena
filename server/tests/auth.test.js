@@ -128,6 +128,38 @@ describe('Authentication & Authorization Suite', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
     });
+
+    it('sanitizes HTML tags from name, prevents admin role escalation, and validates avatar URL', async () => {
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send({
+          ...testUser,
+          name: '<script>Ada</script> Lovelace',
+          role: 'admin',
+          avatar: 'https://example.com/avatar.png'
+        })
+        .set('X-Requested-With', 'XMLHttpRequest');
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.user.name).toBe('scriptAda/script Lovelace');
+      expect(res.body.data.user.role).toBe('user');
+      expect(res.body.data.user.avatar).toBe('https://example.com/avatar.png');
+      expect(res.body.data.user.createdAt).toBeDefined();
+      expect(res.body.data.user.updatedAt).toBeDefined();
+
+      const unsafeRes = await request(app)
+        .post('/api/auth/register')
+        .send({
+          ...testUser,
+          username: 'safe_user_2',
+          email: 'safe2@example.com',
+          avatar: 'javascript:alert(1)'
+        })
+        .set('X-Requested-With', 'XMLHttpRequest');
+
+      expect(unsafeRes.status).toBe(400);
+      expect(unsafeRes.body.error.code).toBe('VALIDATION_ERROR');
+    });
   });
 
   describe('POST /api/auth/login', () => {
@@ -196,6 +228,34 @@ describe('Authentication & Authorization Suite', () => {
       expect(res.status).toBe(401);
       expect(res.body.success).toBe(false);
       expect(res.body.error.message).toBe('Invalid email or password');
+    });
+
+    it('issues session-scoped cookie when rememberMe is false vs persistent cookie when true', async () => {
+      const sessionRes = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: testUser.email,
+          password: testUser.password,
+          rememberMe: false
+        })
+        .set('X-Requested-With', 'XMLHttpRequest');
+
+      expect(sessionRes.status).toBe(200);
+      const sessionAuthCookie = sessionRes.headers['set-cookie'].find((c) => c.includes(AUTH_COOKIE_NAME));
+      expect(sessionAuthCookie).not.toContain('Max-Age=');
+
+      const persistentRes = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: testUser.email,
+          password: testUser.password,
+          rememberMe: true
+        })
+        .set('X-Requested-With', 'XMLHttpRequest');
+
+      expect(persistentRes.status).toBe(200);
+      const persistentAuthCookie = persistentRes.headers['set-cookie'].find((c) => c.includes(AUTH_COOKIE_NAME));
+      expect(persistentAuthCookie).toContain('Max-Age=');
     });
   });
 
@@ -347,6 +407,23 @@ describe('Authentication & Authorization Suite', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
+    });
+
+    it('rejects state mutation when mismatched X-CSRF-Token is supplied', async () => {
+      const regRes = await request(app)
+        .post('/api/auth/register')
+        .send(testUser)
+        .set('X-Requested-With', 'XMLHttpRequest');
+
+      const cookies = regRes.headers['set-cookie'];
+
+      const res = await request(app)
+        .post('/api/auth/logout')
+        .set('Cookie', cookies)
+        .set('X-CSRF-Token', 'invalid_forged_csrf_token');
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('CSRF_TOKEN_MISMATCH');
     });
   });
 });
