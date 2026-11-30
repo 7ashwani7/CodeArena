@@ -70,11 +70,14 @@ export const userService = {
   },
 
   /**
-   * Fetch paginated list of user's bookmarked problems.
+   * Fetch paginated list of user's bookmarked problems with optional filters.
    * @param {object} [params]
    * @param {number} [params.page]
    * @param {number} [params.limit]
    * @param {string} [params.search]
+   * @param {string} [params.difficulty]
+   * @param {string} [params.topic]
+   * @param {string} [params.status]
    * @returns {Promise<{ bookmarks: Array, meta: object }>}
    */
   async getBookmarks(params = {}) {
@@ -82,6 +85,15 @@ export const userService = {
     if (params.page) query.set('page', params.page);
     if (params.limit) query.set('limit', params.limit);
     if (params.search) query.set('search', params.search);
+    if (params.difficulty && params.difficulty !== 'All') {
+      query.set('difficulty', params.difficulty);
+    }
+    if (params.topic && params.topic !== 'All') {
+      query.set('topic', params.topic);
+    }
+    if (params.status && params.status !== 'All') {
+      query.set('status', params.status);
+    }
 
     const endpoint = query.toString() ? `/users/me/bookmarks?${query.toString()}` : '/users/me/bookmarks';
     const response = await api.get(endpoint);

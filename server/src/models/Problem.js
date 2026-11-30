@@ -132,4 +132,27 @@ problemSchema.index({ publicationStatus: 1, createdAt: -1 });
 problemSchema.index({ publicationStatus: 1, title: 1 });
 problemSchema.index({ publicationStatus: 1, acceptanceRate: -1, submissionCount: -1 });
 
+// Ensure direct Mongoose deletions clean up orphaned bookmarks and progress records
+problemSchema.pre('deleteOne', { document: false, query: true }, async function cleanupRelatedData() {
+  const docs = await this.model.find(this.getFilter()).select('_id').lean();
+  if (docs.length === 0) return;
+  const ids = docs.map((d) => d._id);
+  const BookmarkModel = mongoose.models.Bookmark;
+  const ProgressModel = mongoose.models.ProblemProgress;
+  await Promise.all([
+    BookmarkModel ? BookmarkModel.deleteMany({ problemId: { $in: ids } }) : Promise.resolve(),
+    ProgressModel ? ProgressModel.deleteMany({ problemId: { $in: ids } }) : Promise.resolve()
+  ]);
+});
+
+problemSchema.post('findOneAndDelete', async function cleanupDeletedProblem(doc) {
+  if (!doc?._id) return;
+  const BookmarkModel = mongoose.models.Bookmark;
+  const ProgressModel = mongoose.models.ProblemProgress;
+  await Promise.all([
+    BookmarkModel ? BookmarkModel.deleteMany({ problemId: doc._id }) : Promise.resolve(),
+    ProgressModel ? ProgressModel.deleteMany({ problemId: doc._id }) : Promise.resolve()
+  ]);
+});
+
 export const Problem = mongoose.model('Problem', problemSchema);

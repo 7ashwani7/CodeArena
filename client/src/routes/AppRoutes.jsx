@@ -5,6 +5,7 @@ import { ProblemDetailPage } from '../pages/ProblemDetailPage/ProblemDetailPage'
 import { LoginPage } from '../pages/LoginPage/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage/RegisterPage';
 import { DashboardPage } from '../pages/DashboardPage/DashboardPage';
+import { BookmarksPage } from '../pages/BookmarksPage/BookmarksPage';
 import { ProfilePage } from '../pages/ProfilePage/ProfilePage';
 import { NotFoundPage } from '../pages/NotFoundPage/NotFoundPage';
 import { ProtectedRoute } from '../components/common/ProtectedRoute/ProtectedRoute';
@@ -26,6 +27,22 @@ export function AppRoutes({ healthState }) {
         element={
           <ProtectedRoute>
             <DashboardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/bookmarks"
+        element={
+          <ProtectedRoute>
+            <BookmarksPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/saved"
+        element={
+          <ProtectedRoute>
+            <BookmarksPage />
           </ProtectedRoute>
         }
       />

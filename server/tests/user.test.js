@@ -702,4 +702,136 @@ describe('User Dashboard, Progress Tracking & Bookmarks Suite', () => {
       await request(app).get('/api/users/public/me').expect(400);
     });
   });
+
+  describe('Phase 12: Complete Bookmark Management, Filtering, Isolation & Problem Deletion', () => {
+    it('filters bookmarks by search, difficulty, topic, and solved status accurately before pagination', async () => {
+      await ProblemProgress.create([
+        { userId: userA._id, problemId: easyProblem._id, status: 'Solved', solvedAt: new Date() },
+        { userId: userA._id, problemId: mediumProblem._id, status: 'Attempted' }
+      ]);
+
+      // Create bookmarks in chronological order so Hard would be on page 1 if not filtered first
+      await Bookmark.create({
+        userId: userA._id,
+        problemId: easyProblem._id,
+        createdAt: new Date('2026-03-01T10:00:00Z')
+      });
+      await Bookmark.create({
+        userId: userA._id,
+        problemId: mediumProblem._id,
+        createdAt: new Date('2026-03-02T10:00:00Z')
+      });
+      await Bookmark.create({
+        userId: userA._id,
+        problemId: hardProblem._id,
+        createdAt: new Date('2026-03-03T10:00:00Z')
+      });
+
+      // Page limit=1 with status=Solved still finds oldest Easy problem accurately
+      const solvedRes = await request(app)
+        .get('/api/users/me/bookmarks?status=Solved&limit=1&page=1')
+        .set('Cookie', userACookie)
+        .expect(200);
+
+      expect(solvedRes.body.data.length).toBe(1);
+      expect(solvedRes.body.data[0].problem.slug).toBe('easy-two-sum');
+      expect(solvedRes.body.data[0].problem.status).toBe('Solved');
+      expect(solvedRes.body.meta.totalItems).toBe(1);
+      expect(solvedRes.body.meta.facets.totalSaved).toBe(3);
+
+      // Filter by difficulty=Medium -> Attempted status returned
+      const medRes = await request(app)
+        .get('/api/users/me/bookmarks?difficulty=Medium')
+        .set('Cookie', userACookie)
+        .expect(200);
+      expect(medRes.body.data.length).toBe(1);
+      expect(medRes.body.data[0].problem.slug).toBe('medium-add-two-numbers');
+      expect(medRes.body.data[0].problem.status).toBe('Attempted');
+
+      // Filter by topic=Divide and Conquer
+      const topicRes = await request(app)
+        .get('/api/users/me/bookmarks?topic=Divide%20and%20Conquer')
+        .set('Cookie', userACookie)
+        .expect(200);
+      expect(topicRes.body.data.length).toBe(1);
+      expect(topicRes.body.data[0].problem.slug).toBe('hard-merge-k-lists');
+      expect(topicRes.body.data[0].problem.status).toBe('Unsolved');
+
+      // Search by title
+      const searchRes = await request(app)
+        .get('/api/users/me/bookmarks?search=Merge')
+        .set('Cookie', userACookie)
+        .expect(200);
+      expect(searchRes.body.data.length).toBe(1);
+      expect(searchRes.body.data[0].problem.title).toBe('Hard Merge K Lists');
+    });
+
+    it('isolates bookmarks per user and prevents cross-user access or duplicate creation under concurrency', async () => {
+      await Promise.all(
+        Array.from({ length: 3 }, () =>
+          request(app)
+            .post(`/api/users/me/bookmarks/${easyProblem._id}`)
+            .set('Cookie', userACookie)
+            .set('X-Requested-With', 'XMLHttpRequest')
+        )
+      );
+
+      const userABookmarks = await Bookmark.countDocuments({
+        userId: userA._id,
+        problemId: easyProblem._id
+      });
+      expect(userABookmarks).toBe(1);
+
+      // User B cannot see or remove User A's bookmarks
+      const userBList = await request(app)
+        .get('/api/users/me/bookmarks')
+        .set('Cookie', userBCookie)
+        .expect(200);
+      expect(userBList.body.data.length).toBe(0);
+
+      await request(app)
+        .delete(`/api/users/me/bookmarks/${easyProblem._id}`)
+        .set('Cookie', userBCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .expect(200);
+
+      const stillExistsForA = await Bookmark.exists({
+        userId: userA._id,
+        problemId: easyProblem._id
+      });
+      expect(stillExistsForA).toBeTruthy();
+
+      // Cannot bookmark unpublished draft problem
+      await request(app)
+        .post(`/api/users/me/bookmarks/${draftProblem._id}`)
+        .set('Cookie', userACookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .expect(404);
+    });
+
+    it('cleans up related bookmarks cleanly when a problem is deleted', async () => {
+      await Bookmark.create([
+        { userId: userA._id, problemId: easyProblem._id },
+        { userId: userB._id, problemId: easyProblem._id },
+        { userId: userA._id, problemId: mediumProblem._id }
+      ]);
+
+      // Delete easyProblem via Mongoose deleteOne (triggers Problem cleanup hook)
+      await Problem.deleteOne({ _id: easyProblem._id });
+
+      const remainingForEasy = await Bookmark.countDocuments({ problemId: easyProblem._id });
+      expect(remainingForEasy).toBe(0);
+
+      // FindOneAndDelete also cleans up related bookmarks
+      await Problem.findOneAndDelete({ _id: mediumProblem._id });
+      const remainingForMedium = await Bookmark.countDocuments({ problemId: mediumProblem._id });
+      expect(remainingForMedium).toBe(0);
+
+      const resA = await request(app)
+        .get('/api/users/me/bookmarks')
+        .set('Cookie', userACookie)
+        .expect(200);
+      expect(resA.body.data.length).toBe(0);
+    });
+  });
 });

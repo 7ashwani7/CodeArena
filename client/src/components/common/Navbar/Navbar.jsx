@@ -45,14 +45,24 @@ export function Navbar() {
               Problems
             </NavLink>
             {isAuthenticated && (
-              <NavLink
-                to="/dashboard"
-                className={({ isActive }) =>
-                  `${styles.navLink} ${isActive ? styles.active : ''}`
-                }
-              >
-                Dashboard
-              </NavLink>
+              <>
+                <NavLink
+                  to="/dashboard"
+                  className={({ isActive }) =>
+                    `${styles.navLink} ${isActive ? styles.active : ''}`
+                  }
+                >
+                  Dashboard
+                </NavLink>
+                <NavLink
+                  to="/bookmarks"
+                  className={({ isActive }) =>
+                    `${styles.navLink} ${isActive ? styles.active : ''}`
+                  }
+                >
+                  Saved
+                </NavLink>
+              </>
             )}
             {isAdmin && (
               <NavLink
@@ -169,6 +179,15 @@ export function Navbar() {
                 onClick={closeMobile}
               >
                 Dashboard
+              </NavLink>
+              <NavLink
+                to="/bookmarks"
+                className={({ isActive }) =>
+                  `${styles.navLink} ${isActive ? styles.active : ''}`
+                }
+                onClick={closeMobile}
+              >
+                Saved Problems
               </NavLink>
               {isAdmin && (
                 <NavLink

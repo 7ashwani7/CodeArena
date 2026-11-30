@@ -6,6 +6,7 @@ import { Submission } from '../models/Submission.js';
 import { Bookmark } from '../models/Bookmark.js';
 import { AppError } from '../utils/apiResponse.js';
 import { formatPaginationMeta } from '../utils/pagination.js';
+import { escapeRegex } from '../utils/queryFilter.js';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -401,86 +402,194 @@ export const userService = {
   },
 
   /**
-   * Retrieve paginated bookmarked problems for the authenticated user.
+   * Retrieve paginated, searchable, filterable bookmarked problems for the authenticated user.
    */
-  async getUserBookmarks(userId, { page = 1, limit = 20, search } = {}) {
+  async getUserBookmarks(userId, { page = 1, limit = 20, search, difficulty, topic, status } = {}) {
     const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
     const limitNum = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 20));
     const skip = (pageNum - 1) * limitNum;
     const userObjectId = new mongoose.Types.ObjectId(userId);
 
-    const matchQuery = { userId: userObjectId };
+    const problemFilterMatch = {};
+    if (typeof difficulty === 'string' && difficulty.trim() && difficulty.toLowerCase() !== 'all') {
+      const normalizedDifficulty =
+        difficulty.trim().charAt(0).toUpperCase() + difficulty.trim().slice(1).toLowerCase();
+      if (['Easy', 'Medium', 'Hard'].includes(normalizedDifficulty)) {
+        problemFilterMatch['problem.difficulty'] = normalizedDifficulty;
+      }
+    }
 
-    const [bookmarks, totalItems] = await Promise.all([
-      Bookmark.find(matchQuery)
-        .populate({
-          path: 'problemId',
-          select: 'title slug difficulty topics acceptanceRate submissionCount publicationStatus'
-        })
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limitNum)
-        .lean(),
-      Bookmark.countDocuments(matchQuery)
+    if (typeof topic === 'string' && topic.trim() && topic.trim().toLowerCase() !== 'all') {
+      problemFilterMatch['problem.topics'] = topic.trim();
+    }
+
+    if (typeof search === 'string' && search.trim()) {
+      problemFilterMatch['problem.title'] = {
+        $regex: escapeRegex(search.trim()),
+        $options: 'i'
+      };
+    }
+
+    const statusFilterMatch = {};
+    if (typeof status === 'string' && status.trim() && status.trim().toLowerCase() !== 'all') {
+      const normalizedStatus =
+        status.trim().charAt(0).toUpperCase() + status.trim().slice(1).toLowerCase();
+      if (['Solved', 'Attempted', 'Unsolved'].includes(normalizedStatus)) {
+        statusFilterMatch.problemStatus = normalizedStatus;
+      }
+    }
+
+    const filteredStages = [];
+    if (Object.keys(problemFilterMatch).length > 0) {
+      filteredStages.push({ $match: problemFilterMatch });
+    }
+    if (Object.keys(statusFilterMatch).length > 0) {
+      filteredStages.push({ $match: statusFilterMatch });
+    }
+
+    const [aggregated] = await Bookmark.aggregate([
+      { $match: { userId: userObjectId } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      {
+        $lookup: {
+          from: 'problems',
+          localField: 'problemId',
+          foreignField: '_id',
+          as: 'problem'
+        }
+      },
+      { $unwind: '$problem' },
+      { $match: { 'problem.publicationStatus': 'published' } },
+      {
+        $lookup: {
+          from: 'problemprogresses',
+          let: { pid: '$problem._id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [{ $eq: ['$userId', userObjectId] }, { $eq: ['$problemId', '$$pid'] }]
+                }
+              }
+            },
+            { $project: { _id: 0, status: 1 } }
+          ],
+          as: 'progressDocs'
+        }
+      },
+      {
+        $addFields: {
+          problemStatus: { $ifNull: [{ $arrayElemAt: ['$progressDocs.status', 0] }, 'Unsolved'] }
+        }
+      },
+      {
+        $facet: {
+          items: [
+            ...filteredStages,
+            { $skip: skip },
+            { $limit: limitNum },
+            {
+              $project: {
+                bookmarkId: '$_id',
+                bookmarkedAt: '$createdAt',
+                problemStatus: 1,
+                problem: {
+                  _id: '$problem._id',
+                  title: '$problem.title',
+                  slug: '$problem.slug',
+                  difficulty: '$problem.difficulty',
+                  topics: '$problem.topics',
+                  acceptanceRate: '$problem.acceptanceRate',
+                  submissionCount: '$problem.submissionCount',
+                  acceptedCount: '$problem.acceptedCount',
+                  publicationStatus: '$problem.publicationStatus'
+                }
+              }
+            }
+          ],
+          filteredTotal: [...filteredStages, { $count: 'count' }],
+          allTopics: [
+            { $unwind: '$problem.topics' },
+            { $group: { _id: '$problem.topics', count: { $sum: 1 } } },
+            { $sort: { count: -1, _id: 1 } }
+          ],
+          difficultyCounts: [{ $group: { _id: '$problem.difficulty', count: { $sum: 1 } } }],
+          statusCounts: [{ $group: { _id: '$problemStatus', count: { $sum: 1 } } }],
+          totalSaved: [{ $count: 'count' }]
+        }
+      }
     ]);
 
-    // Filter out any populated problems that may have been deleted or unpublished
-    const validBookmarks = bookmarks.filter((b) => b.problemId && b.problemId.publicationStatus === 'published');
-    const problemIds = validBookmarks.map((b) => b.problemId._id);
+    const items = aggregated?.items || [];
+    const totalItems = aggregated?.filteredTotal?.[0]?.count || 0;
+    const totalSaved = aggregated?.totalSaved?.[0]?.count || 0;
 
-    // Fetch user progress for these bookmarked problems
-    const progressRecords = await ProblemProgress.find({
-      userId: userObjectId,
-      problemId: { $in: problemIds }
-    }).lean();
+    const difficultyMap = { Easy: 0, Medium: 0, Hard: 0 };
+    for (const d of aggregated?.difficultyCounts || []) {
+      if (difficultyMap[d._id] !== undefined) difficultyMap[d._id] = d.count;
+    }
 
-    const progressMap = new Map(
-      progressRecords.map((p) => [p.problemId.toString(), p.status])
-    );
+    const statusMap = { Solved: 0, Attempted: 0, Unsolved: 0 };
+    for (const s of aggregated?.statusCounts || []) {
+      if (statusMap[s._id] !== undefined) statusMap[s._id] = s.count;
+    }
 
-    const formatted = validBookmarks.map((b) => ({
-      bookmarkId: b._id,
-      bookmarkedAt: b.createdAt,
+    const formatted = items.map((item) => ({
+      bookmarkId: item.bookmarkId,
+      bookmarkedAt: item.bookmarkedAt,
       problem: {
-        ...b.problemId,
-        status: progressMap.get(b.problemId._id.toString()) || 'Unsolved',
+        ...item.problem,
+        status: item.problemStatus || 'Unsolved',
         isBookmarked: true
       }
     }));
 
-    // Optional in-memory search filter if client searches within bookmarks
-    const finalItems = search
-      ? formatted.filter((item) =>
-          item.problem.title.toLowerCase().includes(search.toLowerCase().trim())
-        )
-      : formatted;
-
-    const meta = formatPaginationMeta(totalItems, pageNum, limitNum);
+    const meta = {
+      ...formatPaginationMeta(totalItems, pageNum, limitNum),
+      facets: {
+        topics: (aggregated?.allTopics || []).map((t) => ({ topic: t._id, count: t.count })),
+        difficulties: difficultyMap,
+        statuses: statusMap,
+        totalSaved
+      }
+    };
 
     return {
-      bookmarks: finalItems,
+      bookmarks: formatted,
       meta
     };
   },
 
   /**
    * Add a problem bookmark for the authenticated user.
-   * Idempotent: does not create duplicate records.
+   * Idempotent: prevents duplicates and handles concurrent upserts cleanly.
    */
   async addBookmark(userId, problemId) {
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const problemObjectId = new mongoose.Types.ObjectId(problemId);
 
-    const problem = await Problem.findById(problemObjectId);
+    const problem = await Problem.findOne({
+      _id: problemObjectId,
+      publicationStatus: 'published'
+    }).select('_id');
     if (!problem) {
       throw new AppError('Problem not found', 404, 'PROBLEM_NOT_FOUND');
     }
 
-    const bookmark = await Bookmark.findOneAndUpdate(
-      { userId: userObjectId, problemId: problemObjectId },
-      { $setOnInsert: { userId: userObjectId, problemId: problemObjectId } },
-      { upsert: true, new: true }
-    );
+    let bookmark;
+    try {
+      bookmark = await Bookmark.findOneAndUpdate(
+        { userId: userObjectId, problemId: problemObjectId },
+        { $setOnInsert: { userId: userObjectId, problemId: problemObjectId } },
+        { upsert: true, new: true }
+      );
+    } catch (error) {
+      if (error?.code === 11000) {
+        bookmark = await Bookmark.findOne({ userId: userObjectId, problemId: problemObjectId });
+      } else {
+        throw error;
+      }
+    }
 
     return {
       bookmarked: true,
@@ -491,7 +600,7 @@ export const userService = {
 
   /**
    * Remove a problem bookmark for the authenticated user.
-   * Idempotent: returns false if record did not exist.
+   * Scoped strictly to userId. Idempotent: returns false if record did not exist.
    */
   async removeBookmark(userId, problemId) {
     const userObjectId = new mongoose.Types.ObjectId(userId);
@@ -510,33 +619,46 @@ export const userService = {
 
   /**
    * Toggle a problem bookmark for the authenticated user.
+   * Concurrency-safe and scoped strictly to userId.
    */
   async toggleBookmark(userId, problemId) {
     const userObjectId = new mongoose.Types.ObjectId(userId);
     const problemObjectId = new mongoose.Types.ObjectId(problemId);
 
-    const existing = await Bookmark.findOne({
+    const deleted = await Bookmark.findOneAndDelete({
       userId: userObjectId,
       problemId: problemObjectId
     });
 
-    if (existing) {
-      await Bookmark.findByIdAndDelete(existing._id);
+    if (deleted) {
       return {
         bookmarked: false,
         problemId: problemObjectId
       };
     }
 
-    const problem = await Problem.findById(problemObjectId);
+    const problem = await Problem.findOne({
+      _id: problemObjectId,
+      publicationStatus: 'published'
+    }).select('_id');
     if (!problem) {
       throw new AppError('Problem not found', 404, 'PROBLEM_NOT_FOUND');
     }
 
-    const created = await Bookmark.create({
-      userId: userObjectId,
-      problemId: problemObjectId
-    });
+    let created;
+    try {
+      created = await Bookmark.findOneAndUpdate(
+        { userId: userObjectId, problemId: problemObjectId },
+        { $setOnInsert: { userId: userObjectId, problemId: problemObjectId } },
+        { upsert: true, new: true }
+      );
+    } catch (error) {
+      if (error?.code === 11000) {
+        created = await Bookmark.findOne({ userId: userObjectId, problemId: problemObjectId });
+      } else {
+        throw error;
+      }
+    }
 
     return {
       bookmarked: true,

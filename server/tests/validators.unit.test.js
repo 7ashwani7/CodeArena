@@ -176,10 +176,23 @@ describe('Unit Tests: Request Validators', () => {
     });
 
     describe('validateBookmarkQuery', () => {
-      it('validates pagination bounds', () => {
-        expect(validateBookmarkQuery({ query: { page: '1', limit: '10' } }).isValid).toBe(true);
+      it('validates pagination bounds and Phase 12 filter parameters', () => {
+        expect(
+          validateBookmarkQuery({
+            query: {
+              page: '1',
+              limit: '10',
+              search: 'Two Sum',
+              difficulty: 'Easy',
+              topic: 'Arrays',
+              status: 'Solved'
+            }
+          }).isValid
+        ).toBe(true);
         expect(validateBookmarkQuery({ query: { page: '-1' } }).isValid).toBe(false);
         expect(validateBookmarkQuery({ query: { limit: '100' } }).isValid).toBe(false);
+        expect(validateBookmarkQuery({ query: { difficulty: 'Extreme' } }).isValid).toBe(false);
+        expect(validateBookmarkQuery({ query: { status: 'Completed' } }).isValid).toBe(false);
       });
     });
   });

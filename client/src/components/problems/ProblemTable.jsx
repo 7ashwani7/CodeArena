@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Clock, Circle, Bookmark } from 'lucide-react';
+import { CheckCircle2, Clock, Circle } from 'lucide-react';
 import {
   Table,
   TableHeader,
@@ -10,6 +10,7 @@ import {
 } from '../common/Table/Table';
 import { Badge } from '../common/Badge/Badge';
 import { Tooltip } from '../common/Tooltip/Tooltip';
+import { BookmarkButton } from './BookmarkButton';
 import { formatProblemAcceptance } from '../../utils/formatters';
 import styles from './ProblemTable.module.css';
 
@@ -196,19 +197,16 @@ export function ProblemTable({
               </TableCell>
 
               <TableCell align="center">
-                <button
-                  type="button"
-                  className={`${styles.bookmarkBtn} ${problem.isBookmarked ? styles.bookmarkActive : ''}`}
-                  aria-label={
+                <BookmarkButton
+                  isBookmarked={Boolean(problem.isBookmarked)}
+                  ariaLabel={
                     problem.isBookmarked
                       ? `Remove bookmark for ${problem.title}`
                       : `Bookmark ${problem.title}`
                   }
                   title={problem.isBookmarked ? 'Remove bookmark' : 'Bookmark problem'}
-                  onClick={() => onToggleBookmark?.(problem._id || problem.id)}
-                >
-                  <Bookmark size={15} fill={problem.isBookmarked ? 'currentColor' : 'none'} />
-                </button>
+                  onToggle={() => onToggleBookmark?.(problem._id || problem.id)}
+                />
               </TableCell>
             </TableRow>
           );

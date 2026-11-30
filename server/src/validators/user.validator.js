@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 const PUBLIC_USERNAME_REGEX = /^[a-zA-Z0-9_]{3,30}$/;
 const SUPPORTED_LANGUAGES = ['javascript', 'python', 'cpp', 'java'];
 const PUBLIC_SUBMISSION_TYPES = ['accepted', 'all'];
+const BOOKMARK_DIFFICULTIES = ['easy', 'medium', 'hard'];
+const BOOKMARK_STATUSES = ['all', 'solved', 'attempted', 'unsolved'];
 
 function validateAvatarField(value, fieldName, errors) {
   if (typeof value !== 'string') {
@@ -127,11 +129,39 @@ export function validatePublicUsernameParam(req) {
 }
 
 /**
- * Validate bookmark pagination query parameters.
+ * Validate bookmark pagination and filter query parameters.
  */
 export function validateBookmarkQuery(req) {
   const errors = [];
   validatePaginationFields(req.query, errors);
+
+  const { search, difficulty, topic, status } = req.query || {};
+
+  if (search !== undefined && (typeof search !== 'string' || search.length > 100)) {
+    errors.push({ field: 'search', message: 'Search term must be a string up to 100 characters.' });
+  }
+
+  if (difficulty !== undefined) {
+    if (
+      typeof difficulty !== 'string' ||
+      (difficulty.toLowerCase() !== 'all' && !BOOKMARK_DIFFICULTIES.includes(difficulty.toLowerCase()))
+    ) {
+      errors.push({ field: 'difficulty', message: 'Difficulty must be one of: Easy, Medium, Hard.' });
+    }
+  }
+
+  if (topic !== undefined && (typeof topic !== 'string' || topic.length > 100)) {
+    errors.push({ field: 'topic', message: 'Topic filter must be a string up to 100 characters.' });
+  }
+
+  if (status !== undefined) {
+    if (typeof status !== 'string' || !BOOKMARK_STATUSES.includes(status.toLowerCase())) {
+      errors.push({
+        field: 'status',
+        message: 'Status must be one of: all, solved, attempted, unsolved.'
+      });
+    }
+  }
 
   return {
     isValid: errors.length === 0,

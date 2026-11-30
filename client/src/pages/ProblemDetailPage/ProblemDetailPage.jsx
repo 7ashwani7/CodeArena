@@ -8,13 +8,13 @@ import {
   Code2,
   AlertCircle,
   RefreshCw,
-  Bookmark,
   CheckCircle2,
   Clock
 } from 'lucide-react';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { ConfirmationDialog } from '../../components/common/ConfirmationDialog/ConfirmationDialog';
+import { BookmarkButton } from '../../components/problems';
 import {
   ProblemSpecification,
   ProblemSubmissionsTab,
@@ -546,16 +546,12 @@ export function ProblemDetailPage({ invalidPath = false }) {
         </div>
 
         <div className={styles.topRightActions}>
-          <button
-            type="button"
-            className={`${styles.workspaceLinkBtn} ${isBookmarked ? styles.bookmarkedBtn : ''}`}
-            onClick={handleToggleBookmark}
-            aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark problem'}
-            title={isBookmarked ? 'Remove bookmark' : 'Bookmark problem'}
-          >
-            <Bookmark size={13} fill={isBookmarked ? 'currentColor' : 'none'} />
-            <span>{isBookmarked ? 'Bookmarked' : 'Bookmark'}</span>
-          </button>
+          <BookmarkButton
+            variant="pill"
+            size={13}
+            isBookmarked={isBookmarked}
+            onToggle={handleToggleBookmark}
+          />
 
           <button
             type="button"

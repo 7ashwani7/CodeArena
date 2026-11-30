@@ -44,9 +44,9 @@ export function BookmarkedPreviewCard({
               Open Saved List
             </Button>
           ) : (
-            <Link to="/problems">
+            <Link to="/bookmarks">
               <Button variant="outline" size="sm">
-                Browse Problems
+                Open Saved Problems
               </Button>
             </Link>
           )}
