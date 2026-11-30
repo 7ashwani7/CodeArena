@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   wrapCodeForExecution,
   executeJudgeTestCase,
+  resolveJudge0Language,
+  DEFAULT_SANDBOX_LIMITS,
   JUDGE0_LANGUAGES
 } from '../src/services/judge0.service.js';
 import { env, setJudge0ConfigOverride } from '../src/config/env.js';
@@ -298,6 +300,106 @@ class Solution:
 
       expect(result.passed).toBe(false);
       expect(result.status).toBe('Wrong Answer');
+    });
+
+    it('resolves correct Judge0 language IDs for javascript, python, cpp, and java', () => {
+      expect(resolveJudge0Language('javascript')).toEqual(JUDGE0_LANGUAGES.javascript);
+      expect(resolveJudge0Language('python')).toEqual(JUDGE0_LANGUAGES.python);
+      expect(resolveJudge0Language('cpp')).toEqual(JUDGE0_LANGUAGES.cpp);
+      expect(resolveJudge0Language('java')).toEqual(JUDGE0_LANGUAGES.java);
+      expect(JUDGE0_LANGUAGES.javascript.id).toBe(63);
+      expect(JUDGE0_LANGUAGES.python.id).toBe(71);
+      expect(JUDGE0_LANGUAGES.cpp.id).toBe(54);
+      expect(JUDGE0_LANGUAGES.java.id).toBe(62);
+    });
+
+    it('treats expectedOutput null (custom input mode) with Judge0 status 3 as Accepted', async () => {
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: { id: 3, description: 'Accepted' },
+            stdout: '42\n',
+            stderr: '',
+            compile_output: '',
+            time: '0.015',
+            memory: '24000'
+          })
+      });
+
+      const result = await executeJudgeTestCase({
+        sourceCode: '#include <iostream>\nint main() { std::cout << 42; }',
+        language: 'cpp',
+        stdin: 'custom line',
+        expectedOutput: null
+      });
+
+      expect(result.passed).toBe(true);
+      expect(result.status).toBe('Accepted');
+      expect(result.stdout).toBe('42\n');
+      expect(result.timeMs).toBe(15);
+      expect(result.memoryKb).toBe(24000);
+    });
+
+    it('classifies Memory Limit Exceeded from Judge0 description or memory exhaustion errors', async () => {
+      setJudge0ConfigOverride(true);
+
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: { id: 12, description: 'Memory Limit Exceeded' },
+            memory: String(DEFAULT_SANDBOX_LIMITS.memory_limit)
+          })
+      });
+
+      const mleByDesc = await executeJudgeTestCase({
+        sourceCode: 'int main() {}',
+        language: 'cpp',
+        stdin: '',
+        expectedOutput: ''
+      });
+      expect(mleByDesc.status).toBe('Memory Limit Exceeded');
+      expect(mleByDesc.passed).toBe(false);
+
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: { id: 11, description: 'Runtime Error (NZEC)' },
+            stderr: 'MemoryError: unable to allocate array',
+            memory: '129024'
+          })
+      });
+
+      const mleByErr = await executeJudgeTestCase({
+        sourceCode: 'a = [1] * 10**9',
+        language: 'python',
+        stdin: '',
+        expectedOutput: ''
+      });
+      expect(mleByErr.status).toBe('Memory Limit Exceeded');
+      expect(mleByErr.passed).toBe(false);
+    });
+
+    it('handles HTTP AbortError timeouts gracefully with 503 JUDGE_SERVICE_UNAVAILABLE', async () => {
+      setJudge0ConfigOverride(true);
+      const abortErr = new Error('The operation was aborted');
+      abortErr.name = 'AbortError';
+      globalThis.fetch = vi.fn().mockRejectedValue(abortErr);
+
+      await expect(
+        executeJudgeTestCase({
+          sourceCode: 'function solve() {}',
+          language: 'javascript',
+          stdin: '',
+          expectedOutput: ''
+        })
+      ).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'JUDGE_SERVICE_UNAVAILABLE'
+      });
     });
   });
 });

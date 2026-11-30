@@ -72,6 +72,7 @@ export function ProblemDetailPage({ invalidPath = false }) {
   const [copied, setCopied] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [customInput, setCustomInput] = useState('');
+  const [useCustomInput, setUseCustomInput] = useState(false);
 
   // Runner & judging states
   const [drawerTab, setDrawerTab] = useState('testcase');
@@ -111,7 +112,9 @@ export function ProblemDetailPage({ invalidPath = false }) {
       setProblem(data);
       setIsBookmarked(Boolean(data.isBookmarked));
       const storageId = data._id || data.id || data.slug;
-      setCustomInput(getSavedCustomInput(storageId));
+      const savedCustom = getSavedCustomInput(storageId);
+      setCustomInput(savedCustom);
+      setUseCustomInput(Boolean(savedCustom.trim()));
     } catch (err) {
       setError(err.message || 'Failed to load problem');
       setProblem(null);
@@ -302,6 +305,7 @@ export function ProblemDetailPage({ invalidPath = false }) {
   const handleCustomInputChange = (val) => {
     const nextVal = typeof val === 'string' ? val : '';
     setCustomInput(nextVal);
+    setUseCustomInput(nextVal.trim().length > 0);
     if (problemStorageId) {
       saveCustomInput(problemStorageId, nextVal);
     }
@@ -331,19 +335,28 @@ export function ProblemDetailPage({ invalidPath = false }) {
     setJudgeConfigError(null);
 
     try {
-      const result = await submissionService.runCode({
+      const payload = {
         problemId: problem._id || problem.id || problem.slug,
         language,
         sourceCode: currentCode
-      });
+      };
+      if (useCustomInput && customInput.trim().length > 0) {
+        payload.customInput = customInput;
+      }
+
+      const result = await submissionService.runCode(payload);
 
       setRunResult(result);
       setDrawerTab('runResult');
 
       if (result.status === 'Accepted') {
-        toast.success('Sample test cases passed');
+        toast.success(
+          result.isCustomRun ? 'Custom input executed successfully' : 'Sample test cases passed'
+        );
       } else {
-        toast.error(`Sample run: ${result.status}`);
+        toast.error(
+          result.isCustomRun ? `Custom run: ${result.status}` : `Sample run: ${result.status}`
+        );
       }
     } catch (err) {
       if (err.code === 'JUDGE_SERVICE_NOT_CONFIGURED') {
@@ -653,6 +666,8 @@ export function ProblemDetailPage({ invalidPath = false }) {
           onActiveSampleCaseChange={setActiveSampleCase}
           sampleTestCases={sampleTestCases}
           customInput={customInput}
+          useCustomInput={useCustomInput}
+          onUseCustomInputChange={setUseCustomInput}
           onCustomInputChange={handleCustomInputChange}
           isRunning={isRunning}
           isSubmitting={isSubmitting}

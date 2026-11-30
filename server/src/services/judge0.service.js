@@ -10,11 +10,42 @@ export const JUDGE0_LANGUAGES = Object.freeze({
   java: { id: 62, name: 'Java (OpenJDK 13.0.1)' }
 });
 
-const DEFAULT_SANDBOX_LIMITS = Object.freeze({
+export const DEFAULT_SANDBOX_LIMITS = Object.freeze({
   cpu_time_limit: 2.0, // seconds
   memory_limit: 128000, // 128 MB in KB
   wall_time_limit: 5.0 // seconds
 });
+
+const DEFAULT_HTTP_TIMEOUT_MS = 10000;
+
+/**
+ * Resolves the Judge0 language entry for a supported CodeArena language identifier.
+ */
+export function resolveJudge0Language(language) {
+  const normalized = typeof language === 'string' ? language.trim().toLowerCase() : '';
+  return JUDGE0_LANGUAGES[normalized] || null;
+}
+
+/**
+ * Performs an HTTP fetch bounded by an AbortController timeout to prevent hung upstream calls.
+ */
+async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_HTTP_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timeoutHandle = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(`Judge0 request timed out after ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutHandle);
+  }
+}
 
 /**
  * Generate execution wrapper harness around user solution.
@@ -115,7 +146,7 @@ async function pollSubmissionResult(token, headers, baseUrl) {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
 
-    const pollRes = await fetch(`${baseUrl}/submissions/${token}?base64_encoded=false`, {
+    const pollRes = await fetchWithTimeout(`${baseUrl}/submissions/${token}?base64_encoded=false`, {
       method: 'GET',
       headers
     });
@@ -167,7 +198,7 @@ export async function executeJudgeTestCase({
     );
   }
 
-  const langConfig = JUDGE0_LANGUAGES[language];
+  const langConfig = resolveJudge0Language(language);
   if (!langConfig) {
     throw new AppError(
       `Unsupported language: ${language}. Supported languages: ${Object.keys(JUDGE0_LANGUAGES).join(', ')}`,
@@ -197,7 +228,7 @@ export async function executeJudgeTestCase({
     source_code: wrappedCode,
     language_id: langConfig.id,
     stdin: stdin || '',
-    expected_output: expectedOutput || null,
+    expected_output: expectedOutput ?? null,
     cpu_time_limit: DEFAULT_SANDBOX_LIMITS.cpu_time_limit,
     memory_limit: DEFAULT_SANDBOX_LIMITS.memory_limit,
     wall_time_limit: DEFAULT_SANDBOX_LIMITS.wall_time_limit
@@ -205,7 +236,7 @@ export async function executeJudgeTestCase({
 
   let judgeData;
   try {
-    const response = await fetch(`${baseUrl}/submissions?base64_encoded=false&wait=true`, {
+    const response = await fetchWithTimeout(`${baseUrl}/submissions?base64_encoded=false&wait=true`, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload)
@@ -242,6 +273,7 @@ export async function executeJudgeTestCase({
 
   // Parse Judge0 Status Codes
   const statusId = judgeData.status?.id;
+  const statusDesc = String(judgeData.status?.description || '');
   const stdout = judgeData.stdout || '';
   const stderr = judgeData.stderr || '';
   const compileOutput = judgeData.compile_output || '';
@@ -251,35 +283,52 @@ export async function executeJudgeTestCase({
   let finalStatus;
   let passed = false;
 
-  switch (statusId) {
-    case 3: // Accepted by Judge0 execution
-    case 4: // Wrong Answer by Judge0 raw byte comparison
-      // Double check against defined output comparison policy (handles JSON structures, whitespace, floats, booleans)
-      passed = compareOutputs(stdout, expectedOutput);
-      finalStatus = passed ? 'Accepted' : 'Wrong Answer';
-      break;
-    case 5:
-      finalStatus = 'Time Limit Exceeded';
-      passed = false;
-      break;
-    case 6:
-      finalStatus = 'Compilation Error';
-      passed = false;
-      break;
-    case 7: // SIGSEGV
-    case 8: // SIGXFSZ
-    case 9: // SIGFPE
-    case 10: // SIGABRT
-    case 11: // NZEC
-    case 12: // Other Runtime Error
-    case 13: // Internal Error
-    case 14: // Exec Format Error
-      finalStatus = 'Runtime Error';
-      passed = false;
-      break;
-    default:
-      finalStatus = 'Runtime Error';
-      passed = false;
+  const isMemoryLimitExceeded =
+    /memory\s*limit\s*exceeded/i.test(statusDesc) ||
+    (statusId >= 7 &&
+      statusId <= 14 &&
+      (memoryKb >= DEFAULT_SANDBOX_LIMITS.memory_limit ||
+        /MemoryError|OutOfMemoryError|std::bad_alloc|heap out of memory/i.test(stderr)));
+
+  if (isMemoryLimitExceeded) {
+    finalStatus = 'Memory Limit Exceeded';
+    passed = false;
+  } else {
+    switch (statusId) {
+      case 3: // Accepted / Clean execution by Judge0
+        if (expectedOutput === null || expectedOutput === undefined) {
+          passed = true;
+          finalStatus = 'Accepted';
+        } else {
+          passed = compareOutputs(stdout, expectedOutput);
+          finalStatus = passed ? 'Accepted' : 'Wrong Answer';
+        }
+        break;
+      case 4: // Wrong Answer by Judge0 raw byte comparison
+        // Double check against defined output comparison policy (handles JSON structures, whitespace, floats, booleans)
+        passed = expectedOutput != null ? compareOutputs(stdout, expectedOutput) : false;
+        finalStatus = passed ? 'Accepted' : 'Wrong Answer';
+        break;
+      case 5:
+        finalStatus = 'Time Limit Exceeded';
+        passed = false;
+        break;
+      case 6:
+        finalStatus = 'Compilation Error';
+        passed = false;
+        break;
+      case 7: // SIGSEGV
+      case 8: // SIGXFSZ
+      case 9: // SIGFPE
+      case 10: // SIGABRT
+      case 11: // NZEC
+      case 12: // Other Runtime Error
+      case 13: // Internal Error
+      case 14: // Exec Format Error
+      default:
+        finalStatus = 'Runtime Error';
+        passed = false;
+    }
   }
 
   return {

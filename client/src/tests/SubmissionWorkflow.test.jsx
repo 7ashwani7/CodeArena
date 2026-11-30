@@ -319,5 +319,50 @@ describe('Coding Workspace & Submission Workflow', () => {
         await screen.findByText(/Authentication is required to submit solutions\. Please sign in\./i)
       ).toBeInTheDocument();
     });
+
+    it('passes customInput to runCode and displays stdout when Custom Input mode is active', async () => {
+      submissionService.runCode.mockResolvedValueOnce({
+        status: 'Accepted',
+        stdout: '[1, 2]',
+        stderr: '',
+        compileOutput: null,
+        executionTimeMs: 31,
+        memoryUsageKb: 24576,
+        isCustomRun: true,
+        testCases: [
+          {
+            testCaseIndex: 1,
+            input: '[10, 20, 30]\n50',
+            expectedOutput: null,
+            actualOutput: '[1, 2]',
+            status: 'Accepted',
+            passed: true,
+            timeMs: 31
+          }
+        ]
+      });
+
+      renderWorkspace();
+      expect(await screen.findByText('Two Sum')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: /Custom Input/i }));
+      const stdinTextarea = screen.getByLabelText(/Custom test input/i);
+      fireEvent.change(stdinTextarea, { target: { value: '[10, 20, 30]\n50' } });
+
+      fireEvent.click(screen.getByRole('button', { name: /Run Code/i }));
+
+      await waitFor(() => {
+        expect(submissionService.runCode).toHaveBeenCalledWith({
+          problemId: 'p1',
+          language: 'javascript',
+          sourceCode: expect.stringContaining('function twoSum'),
+          customInput: '[10, 20, 30]\n50'
+        });
+      });
+
+      expect(await screen.findByText('Run Result (Accepted)')).toBeInTheDocument();
+      expect(screen.getByText('Stdout:')).toBeInTheDocument();
+      expect(screen.getByText('[1, 2]')).toBeInTheDocument();
+    });
   });
 });

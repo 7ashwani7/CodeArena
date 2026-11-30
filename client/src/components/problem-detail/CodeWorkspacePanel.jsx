@@ -42,6 +42,8 @@ export function CodeWorkspacePanel({
   onActiveSampleCaseChange,
   sampleTestCases,
   customInput = '',
+  useCustomInput = false,
+  onUseCustomInputChange,
   onCustomInputChange,
   isRunning,
   isSubmitting,
@@ -172,6 +174,8 @@ export function CodeWorkspacePanel({
           {drawerTab === 'customInput' && (
             <CustomInputPanel
               value={customInput}
+              enabled={useCustomInput}
+              onEnabledChange={onUseCustomInputChange}
               onChange={onCustomInputChange}
               sampleInput={sampleTestCases[0]?.input || ''}
               onClear={() => onCustomInputChange?.('')}
@@ -226,52 +230,67 @@ export function CodeWorkspacePanel({
                     </div>
                   )}
 
-                  {runResult.errorDetails && (
+                  {(runResult.errorDetails || runResult.stderr) && (
                     <div>
                       <div className={styles.errorHeading}>Runtime Error / stderr:</div>
-                      <div className={styles.errorBox}>{runResult.errorDetails}</div>
+                      <div className={styles.errorBox}>
+                        {runResult.errorDetails || runResult.stderr}
+                      </div>
                     </div>
                   )}
 
-                  {runResult.testCases && runResult.testCases.length > 0 && (
+                  {runResult.testCases && runResult.testCases.length > 0 ? (
                     <div className={styles.caseBreakdown}>
-                      <div className={styles.testcaseTabs}>
-                        {runResult.testCases.map((tc, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            className={`${styles.testcaseTabBtn} ${activeSampleCase === idx ? styles.testcaseTabBtnActive : ''}`}
-                            onClick={() => onActiveSampleCaseChange(idx)}
-                          >
-                            Case {idx + 1} {tc.passed ? '✓' : '✗'}
-                          </button>
-                        ))}
-                      </div>
-
-                      {runResult.testCases[activeSampleCase] && (
-                        <div className={styles.diffGrid}>
-                          <div>
-                            <div className={styles.diffLabel}>Input:</div>
-                            <div className={styles.codeBox}>
-                              {runResult.testCases[activeSampleCase].input}
-                            </div>
-                          </div>
-                          <div>
-                            <div className={styles.diffLabel}>Actual Output:</div>
-                            <div className={styles.codeBox}>
-                              {runResult.testCases[activeSampleCase].actualOutput}
-                            </div>
-                          </div>
-                          <div>
-                            <div className={styles.diffLabel}>Expected Output:</div>
-                            <div className={styles.codeBox}>
-                              {runResult.testCases[activeSampleCase].expectedOutput}
-                            </div>
-                          </div>
+                      {!runResult.isCustomRun && (
+                        <div className={styles.testcaseTabs}>
+                          {runResult.testCases.map((tc, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              className={`${styles.testcaseTabBtn} ${activeSampleCase === idx ? styles.testcaseTabBtnActive : ''}`}
+                              onClick={() => onActiveSampleCaseChange(idx)}
+                            >
+                              Case {idx + 1} {tc.passed ? '✓' : '✗'}
+                            </button>
+                          ))}
                         </div>
                       )}
+
+                      {(() => {
+                        const targetCase = runResult.isCustomRun
+                          ? runResult.testCases[0]
+                          : runResult.testCases[activeSampleCase];
+                        if (!targetCase) return null;
+                        return (
+                          <div className={styles.diffGrid}>
+                            <div>
+                              <div className={styles.diffLabel}>Input:</div>
+                              <div className={styles.codeBox}>{targetCase.input}</div>
+                            </div>
+                            <div>
+                              <div className={styles.diffLabel}>
+                                {runResult.isCustomRun ? 'Stdout:' : 'Actual Output:'}
+                              </div>
+                              <div className={styles.codeBox}>{targetCase.actualOutput}</div>
+                            </div>
+                            {!runResult.isCustomRun && targetCase.expectedOutput !== null && (
+                              <div>
+                                <div className={styles.diffLabel}>Expected Output:</div>
+                                <div className={styles.codeBox}>{targetCase.expectedOutput}</div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
-                  )}
+                  ) : runResult.stdout ? (
+                    <div className={styles.diffGrid}>
+                      <div>
+                        <div className={styles.diffLabel}>Stdout:</div>
+                        <div className={styles.codeBox}>{runResult.stdout}</div>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </div>

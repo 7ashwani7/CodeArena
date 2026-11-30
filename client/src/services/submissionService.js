@@ -2,12 +2,13 @@ import { api } from './api';
 
 export const submissionService = {
   /**
-   * Run code against public sample test cases.
+   * Run code against custom input or public sample test cases.
    * @param {object} payload
    * @param {string} payload.problemId
    * @param {'javascript' | 'python' | 'cpp' | 'java'} payload.language
    * @param {string} payload.sourceCode
-   * @returns {Promise<object>} Run execution results with sample test cases breakdown
+   * @param {string} [payload.customInput]
+   * @returns {Promise<object>} Run execution results with stdout, stderr, compile output, and test cases
    */
   async runCode(payload) {
     const response = await api.post('/submissions/run', payload);

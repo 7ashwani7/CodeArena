@@ -120,4 +120,56 @@ test.describe('E2E Flow 4 & 8: Workspace Submission, Judging & Timeout/Failure H
     await expect(page.getByText(/judging service temporarily unavailable|polling timed out/i)).toBeVisible();
     await expect(submitBtn).toBeEnabled();
   });
+
+  test('Flow 4b: Execute custom input across all 4 languages via POST /api/submissions/run', async ({ page }) => {
+    const capturedPayloads = [];
+
+    await page.route('**/api/submissions/run', async (route) => {
+      const payload = JSON.parse(route.request().postData() || '{}');
+      capturedPayloads.push(payload);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            status: 'Accepted',
+            stdout: `out:${payload.language}:${payload.customInput}`,
+            stderr: '',
+            compileOutput: null,
+            executionTimeMs: 28,
+            memoryUsageKb: 28000,
+            isCustomRun: true,
+            testCases: [
+              {
+                testCaseIndex: 1,
+                input: payload.customInput,
+                expectedOutput: null,
+                actualOutput: `out:${payload.language}:${payload.customInput}`,
+                status: 'Accepted',
+                passed: true,
+                timeMs: 28
+              }
+            ]
+          }
+        })
+      });
+    });
+
+    await page.goto('/problems/two-sum');
+    await expect(page.getByRole('heading', { name: 'Two Sum' })).toBeVisible();
+
+    await page.getByRole('tab', { name: /Custom Input/i }).click();
+    await page.getByLabel('Custom test input').fill('7 11');
+
+    const langSelect = page.getByLabel('Select programming language');
+    for (const lang of ['javascript', 'python', 'cpp', 'java']) {
+      await langSelect.selectOption(lang);
+      await page.getByRole('button', { name: /Run Code/i }).click();
+      await expect(page.getByText(`out:${lang}:7 11`)).toBeVisible();
+    }
+
+    expect(capturedPayloads.map((p) => p.language)).toEqual(['javascript', 'python', 'cpp', 'java']);
+    expect(capturedPayloads.every((p) => p.customInput === '7 11')).toBe(true);
+  });
 });

@@ -24,15 +24,16 @@ export const submissionController = {
 
   /**
    * POST /api/submissions/run
-   * Run code against sample visible test cases without recording a formal submission.
+   * Run code against custom input (when provided) or public sample test cases without persisting a formal submission.
    */
   async runSampleCases(req, res, next) {
     try {
-      const { problemId, language, sourceCode } = req.body;
+      const { problemId, language, sourceCode, customInput } = req.body;
       const result = await submissionService.runSampleTestCases({
         problemId,
         language,
-        sourceCode
+        sourceCode,
+        customInput
       });
 
       sendSuccess(res, { data: result, statusCode: 200 });

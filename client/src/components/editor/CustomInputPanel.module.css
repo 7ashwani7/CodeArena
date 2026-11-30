@@ -18,6 +18,17 @@
   font-family: var(--font-sans);
 }
 
+.toggleLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--text-xs);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
 .actions {
   display: inline-flex;
   align-items: center;

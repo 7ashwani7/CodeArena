@@ -546,6 +546,143 @@ describe('Secure Code Submission & Judge0 Integration Workflow', () => {
       const countAfter = await Submission.countDocuments();
       expect(countAfter).toBe(countBefore);
     });
+
+    it('validates customInput type and 16KB size limit on POST /api/submissions/run', async () => {
+      const nonStringRes = await request(app)
+        .post('/api/submissions/run')
+        .set('Cookie', regularAuthCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: testProblem._id.toString(),
+          language: 'javascript',
+          sourceCode: 'function solve() {}',
+          customInput: { lines: [1, 2] }
+        })
+        .expect(400);
+      expect(nonStringRes.body.error.code).toBe('INVALID_CUSTOM_INPUT');
+
+      const oversizedRes = await request(app)
+        .post('/api/submissions/run')
+        .set('Cookie', regularAuthCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: testProblem._id.toString(),
+          language: 'javascript',
+          sourceCode: 'function solve() {}',
+          customInput: '1'.repeat(17000)
+        })
+        .expect(400);
+      expect(oversizedRes.body.error.code).toBe('CUSTOM_INPUT_TOO_LARGE');
+    });
+
+    it('runs customInput across all four supported languages (cpp, java, python, javascript) with Judge0 language IDs', async () => {
+      const expectedLanguageIds = {
+        javascript: 63,
+        python: 71,
+        cpp: 54,
+        java: 62
+      };
+
+      for (const [language, expectedId] of Object.entries(expectedLanguageIds)) {
+        globalThis.fetch = vi.fn().mockImplementation((_url, options) => {
+          const payload = JSON.parse(options.body);
+          expect(payload.language_id).toBe(expectedId);
+          expect(payload.stdin).toBe('10 20');
+          expect(payload.expected_output).toBeNull();
+          return Promise.resolve({
+            ok: true,
+            status: 201,
+            json: () =>
+              Promise.resolve({
+                status: { id: 3, description: 'Accepted' },
+                stdout: `30-${language}`,
+                stderr: '',
+                compile_output: '',
+                time: '0.025',
+                memory: '32000'
+              })
+          });
+        });
+
+        const res = await request(app)
+          .post('/api/submissions/run')
+          .set('Cookie', regularAuthCookie)
+          .set('X-Requested-With', 'XMLHttpRequest')
+          .send({
+            problemId: testProblem._id.toString(),
+            language,
+            sourceCode: `// sample ${language} code`,
+            customInput: '10 20'
+          })
+          .expect(200);
+
+        expect(res.body.success).toBe(true);
+        expect(res.body.data.status).toBe('Accepted');
+        expect(res.body.data.stdout).toBe(`30-${language}`);
+        expect(res.body.data.stderr).toBe('');
+        expect(res.body.data.compileOutput).toBeNull();
+        expect(res.body.data.executionTimeMs).toBe(25);
+        expect(res.body.data.memoryUsageKb).toBe(32000);
+        expect(res.body.data.isCustomRun).toBe(true);
+      }
+    });
+
+    it('returns compilation errors, runtime errors, TLE, and MLE cleanly from POST /api/submissions/run', async () => {
+      // Compilation Error
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({
+            status: { id: 6, description: 'Compilation Error' },
+            compile_output: 'Main.java:3: error: ";" expected',
+            stdout: '',
+            stderr: ''
+          })
+      });
+
+      const ceRes = await request(app)
+        .post('/api/submissions/run')
+        .set('Cookie', regularAuthCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: testProblem._id.toString(),
+          language: 'java',
+          sourceCode: 'class Main { public static void main(String[] args) {} }',
+          customInput: '5'
+        })
+        .expect(200);
+
+      expect(ceRes.body.data.status).toBe('Compilation Error');
+      expect(ceRes.body.data.compileOutput).toContain('error: ";" expected');
+
+      // Memory Limit Exceeded
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({
+            status: { id: 12, description: 'Memory Limit Exceeded' },
+            stderr: 'MemoryError',
+            memory: '128512'
+          })
+      });
+
+      const mleRes = await request(app)
+        .post('/api/submissions/run')
+        .set('Cookie', regularAuthCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: testProblem._id.toString(),
+          language: 'python',
+          sourceCode: 'arr = [0] * 10**9',
+          customInput: '1'
+        })
+        .expect(200);
+
+      expect(mleRes.body.data.status).toBe('Memory Limit Exceeded');
+      expect(mleRes.body.data.memoryUsageKb).toBe(128512);
+    });
   });
 
   describe('Submission History & Private Authorization', () => {

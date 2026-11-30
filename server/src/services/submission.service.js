@@ -10,10 +10,46 @@ import { executeJudgeTestCase } from './judge0.service.js';
  */
 export const submissionService = {
   /**
-   * Run code against public sample test cases without persisting a formal submission.
+   * Run code against user-supplied customInput or public sample test cases without persisting a submission.
    */
-  async runSampleTestCases({ problemId, language, sourceCode }) {
+  async runSampleTestCases({ problemId, language, sourceCode, customInput }) {
     const problem = await this.resolveProblem(problemId);
+
+    const hasCustomInput = typeof customInput === 'string' && customInput.trim().length > 0;
+
+    if (hasCustomInput) {
+      const execResult = await executeJudgeTestCase({
+        sourceCode,
+        language,
+        stdin: customInput,
+        expectedOutput: null
+      });
+
+      return {
+        status: execResult.status,
+        stdout: execResult.stdout || '',
+        stderr: execResult.stderr || '',
+        compileOutput: execResult.compileOutput || null,
+        executionTimeMs: execResult.timeMs || 0,
+        memoryUsageKb: execResult.memoryKb || 0,
+        isCustomRun: true,
+        testCases: [
+          {
+            testCaseIndex: 1,
+            input: customInput,
+            expectedOutput: null,
+            actualOutput: execResult.stdout,
+            stderr: execResult.stderr || '',
+            compileOutput: execResult.compileOutput || null,
+            status: execResult.status,
+            passed: execResult.passed,
+            timeMs: execResult.timeMs || 0,
+            memoryKb: execResult.memoryKb || 0
+          }
+        ],
+        errorDetails: execResult.stderr || null
+      };
+    }
 
     // Collect public sample test cases (from examples or public judgeTestCases)
     let sampleCases = [];
@@ -35,6 +71,7 @@ export const submissionService = {
     let overallStatus = 'Accepted';
     let maxTimeMs = 0;
     let maxMemoryKb = 0;
+    let combinedStdout = '';
     let combinedCompileOutput = '';
     let combinedError = '';
 
@@ -50,6 +87,9 @@ export const submissionService = {
       maxTimeMs = Math.max(maxTimeMs, execResult.timeMs || 0);
       maxMemoryKb = Math.max(maxMemoryKb, execResult.memoryKb || 0);
 
+      if (i === 0 || !execResult.passed) {
+        combinedStdout = execResult.stdout || '';
+      }
       if (execResult.compileOutput && !combinedCompileOutput) {
         combinedCompileOutput = execResult.compileOutput;
       }
@@ -62,9 +102,12 @@ export const submissionService = {
         input: tc.input,
         expectedOutput: tc.expectedOutput,
         actualOutput: execResult.stdout,
+        stderr: execResult.stderr || '',
+        compileOutput: execResult.compileOutput || null,
         status: execResult.status,
         passed: execResult.passed,
-        timeMs: execResult.timeMs
+        timeMs: execResult.timeMs,
+        memoryKb: execResult.memoryKb || 0
       });
 
       if (!execResult.passed && overallStatus === 'Accepted') {
@@ -74,8 +117,11 @@ export const submissionService = {
 
     return {
       status: overallStatus,
+      stdout: combinedStdout,
+      stderr: combinedError,
       executionTimeMs: maxTimeMs,
       memoryUsageKb: maxMemoryKb,
+      isCustomRun: false,
       testCases: results,
       compileOutput: combinedCompileOutput || null,
       errorDetails: combinedError || null

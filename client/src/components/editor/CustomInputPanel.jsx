@@ -3,10 +3,12 @@ import { Button } from '../common/Button/Button';
 import styles from './CustomInputPanel.module.css';
 
 /**
- * Custom stdin input panel prepared for interactive test runs.
+ * Custom stdin input panel wired for Phase 09 Judge0 custom test runs.
  */
 export function CustomInputPanel({
   value = '',
+  enabled = false,
+  onEnabledChange,
   onChange,
   sampleInput = '',
   onClear
@@ -14,7 +16,15 @@ export function CustomInputPanel({
   return (
     <div className={styles.container}>
       <div className={styles.header}>
-        <span className={styles.label}>Custom Standard Input (stdin)</span>
+        <label className={styles.toggleLabel}>
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => onEnabledChange?.(e.target.checked)}
+            aria-label="Run with custom input"
+          />
+          <span>Run Code with custom input (stdin)</span>
+        </label>
         <div className={styles.actions}>
           {sampleInput && (
             <Button
@@ -44,14 +54,16 @@ export function CustomInputPanel({
       <textarea
         className={styles.textarea}
         aria-label="Custom test input"
-        placeholder="Enter custom input lines to prepare for execution..."
+        placeholder="Enter custom input lines to execute via Judge0..."
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
         spellCheck={false}
       />
 
       <p className={styles.note}>
-        Custom input is preserved while switching tabs and will be passed to sample runs in execution mode.
+        {enabled && value.trim()
+          ? 'Custom Input mode is active: clicking Run Code will execute your code with the stdin above.'
+          : 'Enable custom input or enter stdin lines above to override sample test cases on Run Code.'}
       </p>
     </div>
   );

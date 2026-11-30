@@ -2,12 +2,13 @@ import { AppError } from '../utils/apiResponse.js';
 
 const VALID_LANGUAGES = ['javascript', 'python', 'cpp', 'java'];
 const MAX_SOURCE_CODE_BYTES = 65536; // 64 KB
+const MAX_CUSTOM_INPUT_BYTES = 16384; // 16 KB
 
 /**
- * Validate submission creation request body.
+ * Validate submission / run execution request body.
  */
 export function validateSubmissionPayload(req, res, next) {
-  const { problemId, language, sourceCode } = req.body;
+  const { problemId, language, sourceCode, customInput } = req.body;
 
   if (!problemId || typeof problemId !== 'string' || !problemId.trim()) {
     return next(new AppError('Problem ID or slug is required.', 400, 'INVALID_PROBLEM_ID'));
@@ -35,6 +36,21 @@ export function validateSubmissionPayload(req, res, next) {
         'SOURCE_CODE_TOO_LARGE'
       )
     );
+  }
+
+  if (customInput !== undefined && customInput !== null) {
+    if (typeof customInput !== 'string') {
+      return next(new AppError('Custom input must be a string.', 400, 'INVALID_CUSTOM_INPUT'));
+    }
+    if (Buffer.byteLength(customInput, 'utf-8') > MAX_CUSTOM_INPUT_BYTES) {
+      return next(
+        new AppError(
+          `Custom input exceeds maximum allowed size of ${MAX_CUSTOM_INPUT_BYTES / 1024} KB.`,
+          400,
+          'CUSTOM_INPUT_TOO_LARGE'
+        )
+      );
+    }
   }
 
   req.body.language = language.toLowerCase();
