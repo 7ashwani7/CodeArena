@@ -2,6 +2,9 @@ import { env } from '../config/env.js';
 import { AppError } from '../utils/apiResponse.js';
 import { logger } from '../utils/logger.js';
 import { compareOutputs } from '../utils/outputComparator.js';
+import { wrapCodeForExecution } from '../utils/codeDriver.js';
+
+export { wrapCodeForExecution };
 
 export const JUDGE0_LANGUAGES = Object.freeze({
   javascript: { id: 63, name: 'JavaScript (Node.js 12.14.0)' },
@@ -47,106 +50,32 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_HTTP_TIME
   }
 }
 
-/**
- * Generate execution wrapper harness around user solution.
- * Allows LeetCode-style functions and competitive programming standard input.
- */
-export function wrapCodeForExecution(sourceCode, language) {
-  const code = (sourceCode || '').trim();
+function encodeBase64(str) {
+  return Buffer.from(str, 'utf-8').toString('base64');
+}
 
-  if (language === 'javascript') {
-    // If user already implements custom stdin or main driver, leave untouched
-    if (code.includes('readline') || code.includes('process.stdin') || code.includes('fs.readFileSync')) {
-      return code;
-    }
-
-    // Detect function name: function <name>(...
-    const funcMatch = code.match(/function\s+([a-zA-Z0-9_$]+)\s*\(/);
-    const fnName = funcMatch ? funcMatch[1] : null;
-
-    if (!fnName) {
-      return code;
-    }
-
-    return `${code}
-
-// --- CodeArena Execution Driver ---
-const fs = require('fs');
-try {
-  const rawInput = fs.readFileSync(0, 'utf-8').trim();
-  if (rawInput) {
-    const lines = rawInput.split('\\n').map(l => l.trim()).filter(Boolean);
-    const parsedArgs = lines.map(l => {
-      try {
-        return JSON.parse(l);
-      } catch (e) {
-        return l;
-      }
-    });
-    const result = ${fnName}(...parsedArgs);
-    console.log(JSON.stringify(result));
+export function decodeJudge0Text(val, isBase64) {
+  if (!val) return '';
+  if (!isBase64) return val;
+  try {
+    return Buffer.from(val, 'base64').toString('utf-8');
+  } catch {
+    return val;
   }
-} catch (err) {
-  console.error(err);
-  process.exit(1);
-}`;
-  }
-
-  if (language === 'python') {
-    if (code.includes('sys.stdin') || code.includes('input(')) {
-      return code;
-    }
-
-    // Detect Solution method: def <methodName>(self, ...
-    const methodMatch = code.match(/def\s+([a-zA-Z0-9_]+)\s*\(\s*self\s*[,)]/);
-    const methodName = methodMatch ? methodMatch[1] : null;
-
-    if (!methodName) {
-      return code;
-    }
-
-    return `${code}
-
-# --- CodeArena Execution Driver ---
-import sys, json
-
-def _codearena_driver():
-    raw_input = sys.stdin.read().strip()
-    if not raw_input:
-        return
-    lines = [l.strip() for l in raw_input.split('\\n') if l.strip()]
-    args = []
-    for line in lines:
-        try:
-            args.append(json.loads(line))
-        except Exception:
-            args.append(line)
-    
-    sol = Solution()
-    res = getattr(sol, '${methodName}')(*args)
-    if isinstance(res, bool):
-        print('true' if res else 'false')
-    else:
-        print(json.dumps(res))
-
-if __name__ == '__main__':
-    _codearena_driver()`;
-  }
-
-  return code;
 }
 
 /**
  * Poll Judge0 submission token until completion or timeout
  */
-async function pollSubmissionResult(token, headers, baseUrl) {
+async function pollSubmissionResult(token, headers, baseUrl, useBase64 = false) {
   const maxAttempts = 12;
   const pollIntervalMs = 400;
+  const b64Param = useBase64 ? 'true' : 'false';
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
 
-    const pollRes = await fetchWithTimeout(`${baseUrl}/submissions/${token}?base64_encoded=false`, {
+    const pollRes = await fetchWithTimeout(`${baseUrl}/submissions/${token}?base64_encoded=${b64Param}`, {
       method: 'GET',
       headers
     });
@@ -224,11 +153,19 @@ export async function executeJudgeTestCase({
     }
   }
 
+  const useBase64 = !env.isTest;
+  const b64Param = useBase64 ? 'true' : 'false';
+
   const payload = {
-    source_code: wrappedCode,
+    source_code: useBase64 ? encodeBase64(wrappedCode) : wrappedCode,
     language_id: langConfig.id,
-    stdin: stdin || '',
-    expected_output: expectedOutput ?? null,
+    stdin: useBase64 ? encodeBase64(stdin || '') : stdin || '',
+    expected_output:
+      expectedOutput != null
+        ? useBase64
+          ? encodeBase64(String(expectedOutput))
+          : expectedOutput
+        : null,
     cpu_time_limit: DEFAULT_SANDBOX_LIMITS.cpu_time_limit,
     memory_limit: DEFAULT_SANDBOX_LIMITS.memory_limit,
     wall_time_limit: DEFAULT_SANDBOX_LIMITS.wall_time_limit
@@ -236,7 +173,7 @@ export async function executeJudgeTestCase({
 
   let judgeData;
   try {
-    const response = await fetchWithTimeout(`${baseUrl}/submissions?base64_encoded=false&wait=true`, {
+    const response = await fetchWithTimeout(`${baseUrl}/submissions?base64_encoded=${b64Param}&wait=true`, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload)
@@ -259,7 +196,7 @@ export async function executeJudgeTestCase({
 
     // If result was asynchronous / still processing, poll token
     if (judgeData.status && judgeData.status.id <= 2 && judgeData.token) {
-      judgeData = await pollSubmissionResult(judgeData.token, headers, baseUrl);
+      judgeData = await pollSubmissionResult(judgeData.token, headers, baseUrl, useBase64);
     }
   } catch (error) {
     if (error instanceof AppError) throw error;
@@ -274,9 +211,9 @@ export async function executeJudgeTestCase({
   // Parse Judge0 Status Codes
   const statusId = judgeData.status?.id;
   const statusDesc = String(judgeData.status?.description || '');
-  const stdout = judgeData.stdout || '';
-  const stderr = judgeData.stderr || '';
-  const compileOutput = judgeData.compile_output || '';
+  const stdout = decodeJudge0Text(judgeData.stdout, useBase64);
+  const stderr = decodeJudge0Text(judgeData.stderr, useBase64);
+  const compileOutput = decodeJudge0Text(judgeData.compile_output, useBase64);
   const timeMs = judgeData.time ? Math.round(Number.parseFloat(judgeData.time) * 1000) : 0;
   const memoryKb = judgeData.memory ? Number.parseInt(judgeData.memory, 10) : 0;
 

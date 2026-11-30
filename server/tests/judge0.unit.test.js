@@ -60,12 +60,22 @@ class Solution:
       expect(wrapped).not.toContain('# --- CodeArena Execution Driver ---');
     });
 
-    it('passes through C++ and Java code untouched', () => {
+    it('passes through standalone C++ and Java programs untouched while wrapping class Solution methods', () => {
       const cppCode = '#include <iostream>\nint main() { return 0; }';
       expect(wrapCodeForExecution(cppCode, 'cpp')).toBe(cppCode);
 
       const javaCode = 'public class Solution { public static void main(String[] args) {} }';
       expect(wrapCodeForExecution(javaCode, 'java')).toBe(javaCode);
+
+      const leetCpp = 'class Solution {\npublic:\n  vector<int> twoSum(vector<int>& nums, int target) { return {}; }\n};';
+      const wrappedCpp = wrapCodeForExecution(leetCpp, 'cpp');
+      expect(wrappedCpp).toContain('int main()');
+      expect(wrappedCpp).toContain('_sol.twoSum(');
+
+      const leetJava = 'class Solution {\n  public int[] twoSum(int[] nums, int target) { return new int[0]; }\n}';
+      const wrappedJava = wrapCodeForExecution(leetJava, 'java');
+      expect(wrappedJava).toContain('public class Main');
+      expect(wrappedJava).toContain('_sol.twoSum(');
     });
   });
 
