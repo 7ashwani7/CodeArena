@@ -364,5 +364,82 @@ describe('Coding Workspace & Submission Workflow', () => {
       expect(screen.getByText('Stdout:')).toBeInTheDocument();
       expect(screen.getByText('[1, 2]')).toBeInTheDocument();
     });
+
+    it('displays Memory Limit Exceeded verdict metrics and refreshes submission history for non-Accepted verdicts', async () => {
+      submissionService.submitCode.mockResolvedValueOnce({
+        id: 'sub-mle',
+        problemId: 'p1',
+        language: 'python',
+        verdict: 'Memory Limit Exceeded',
+        status: 'Memory Limit Exceeded',
+        passedTestCases: 1,
+        totalTestCases: 4,
+        testCaseCounts: { passed: 1, total: 4 },
+        executionTimeMs: 120,
+        memoryUsageKb: 131072,
+        safeErrorDetails: 'Failed on hidden test case #2',
+        submittedAt: new Date().toISOString()
+      });
+
+      submissionService.getMySubmissions
+        .mockResolvedValueOnce({ submissions: [], meta: { totalItems: 0 } })
+        .mockResolvedValueOnce({
+          submissions: [
+            {
+              _id: 'sub-mle',
+              verdict: 'Memory Limit Exceeded',
+              status: 'Memory Limit Exceeded',
+              passedTestCases: 1,
+              totalTestCases: 4,
+              language: 'python',
+              executionTimeMs: 120,
+              submittedAt: new Date().toISOString()
+            }
+          ],
+          meta: { totalItems: 1 }
+        });
+
+      renderWorkspace();
+      expect(await screen.findByText('Two Sum')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+
+      expect(await screen.findByText('Memory Limit Exceeded')).toBeInTheDocument();
+      expect(screen.getByText(/1 \/ 4 test cases passed/i)).toBeInTheDocument();
+      expect(screen.getByText('128.0 MB')).toBeInTheDocument();
+      expect(screen.getByText('Failed on hidden test case #2')).toBeInTheDocument();
+
+      // History refreshes even on non-Accepted submissions
+      await waitFor(() => {
+        expect(submissionService.getMySubmissions).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('renders Internal Error verdict and safe message cleanly', async () => {
+      submissionService.submitCode.mockResolvedValueOnce({
+        id: 'sub-internal',
+        problemId: 'p1',
+        language: 'javascript',
+        verdict: 'Internal Error',
+        status: 'Internal Error',
+        passedTestCases: 0,
+        totalTestCases: 4,
+        executionTimeMs: 0,
+        memoryUsageKb: 512,
+        safeErrorDetails:
+          'An unexpected judging error occurred while evaluating your submission. Please try again.'
+      });
+
+      renderWorkspace();
+      expect(await screen.findByText('Two Sum')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+
+      expect(await screen.findByText('Internal Error')).toBeInTheDocument();
+      expect(screen.getByText('512 KB')).toBeInTheDocument();
+      expect(
+        screen.getByText(/An unexpected judging error occurred while evaluating your submission/i)
+      ).toBeInTheDocument();
+    });
   });
 });

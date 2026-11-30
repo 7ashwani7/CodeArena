@@ -95,6 +95,30 @@ async function pollSubmissionResult(token, headers, baseUrl, useBase64 = false) 
 }
 
 /**
+ * Strips internal sandbox filesystem paths, URLs, hostnames, and config env names
+ * from compiler/runtime diagnostics before exposing messages to clients.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function sanitizeExecutionText(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/https?:\/\/[^\s'"]+/gi, '[redacted-url]')
+    .replace(
+      /\b(?:127\.0\.0\.1|localhost|0\.0\.0\.0|10\.\d+\.\d+\.\d+|172\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)(?::\d+)?\b/gi,
+      '[redacted-host]'
+    )
+    .replace(/\bJUDGE0_[A-Z0-9_]+\b/g, 'JUDGING_CONFIG')
+    .replace(
+      /\/(?:box|tmp|sandbox|var\/tmp|isolate|usr\/local\/(?:judge0|isolate)|app)(?:\/[^\s:'"]*)*\/([A-Za-z0-9_.-]+)/g,
+      '$1'
+    )
+    .replace(/\/(?:box|sandbox|isolate)\//g, '')
+    .trim();
+}
+
+/**
  * Executes a single test case through the configured Judge0 sandboxed environment.
  *
  * @param {object} params
@@ -118,10 +142,10 @@ export async function executeJudgeTestCase({
   stdin,
   expectedOutput
 }) {
-  // Guard: strictly enforce external judging service configuration check
+  // Guard: strictly enforce judging service configuration check without leaking infra env names
   if (!env.isJudge0Configured()) {
     throw new AppError(
-      'Judging service is not configured. Please set JUDGE0_API_URL (and JUDGE0_API_KEY if using RapidAPI) in the server environment.',
+      'Judging service is not configured. Please contact an administrator to enable code execution.',
       503,
       'JUDGE_SERVICE_NOT_CONFIGURED'
     );
@@ -186,7 +210,7 @@ export async function executeJudgeTestCase({
         response: errText
       });
       throw new AppError(
-        `External judging provider returned status ${response.status}`,
+        'Judging service encountered an unexpected upstream error.',
         503,
         'JUDGE_PROVIDER_ERROR'
       );
@@ -201,8 +225,11 @@ export async function executeJudgeTestCase({
   } catch (error) {
     if (error instanceof AppError) throw error;
     logger.error('Failed to communicate with Judge0 execution sandbox', { error: error.message });
+    const isTimeout = /timed out/i.test(error.message || '');
     throw new AppError(
-      `Judging service temporarily unavailable: ${error.message}`,
+      isTimeout
+        ? 'Judging service temporarily unavailable: execution timed out.'
+        : 'Judging service temporarily unavailable. Please try again shortly.',
       503,
       'JUDGE_SERVICE_UNAVAILABLE'
     );
@@ -212,23 +239,29 @@ export async function executeJudgeTestCase({
   const statusId = judgeData.status?.id;
   const statusDesc = String(judgeData.status?.description || '');
   const stdout = decodeJudge0Text(judgeData.stdout, useBase64);
-  const stderr = decodeJudge0Text(judgeData.stderr, useBase64);
-  const compileOutput = decodeJudge0Text(judgeData.compile_output, useBase64);
+  const stderr = sanitizeExecutionText(decodeJudge0Text(judgeData.stderr, useBase64));
+  const compileOutput = sanitizeExecutionText(decodeJudge0Text(judgeData.compile_output, useBase64));
   const timeMs = judgeData.time ? Math.round(Number.parseFloat(judgeData.time) * 1000) : 0;
   const memoryKb = judgeData.memory ? Number.parseInt(judgeData.memory, 10) : 0;
 
   let finalStatus;
   let passed = false;
 
+  const isInternalError =
+    statusId === 13 || statusId == null || /internal\s*error|box\s*error/i.test(statusDesc);
   const isMemoryLimitExceeded =
     /memory\s*limit\s*exceeded/i.test(statusDesc) ||
-    (statusId >= 7 &&
+    (!isInternalError &&
+      statusId >= 7 &&
       statusId <= 14 &&
       (memoryKb >= DEFAULT_SANDBOX_LIMITS.memory_limit ||
         /MemoryError|OutOfMemoryError|std::bad_alloc|heap out of memory/i.test(stderr)));
 
   if (isMemoryLimitExceeded) {
     finalStatus = 'Memory Limit Exceeded';
+    passed = false;
+  } else if (isInternalError) {
+    finalStatus = 'Internal Error';
     passed = false;
   } else {
     switch (statusId) {
@@ -260,7 +293,6 @@ export async function executeJudgeTestCase({
       case 10: // SIGABRT
       case 11: // NZEC
       case 12: // Other Runtime Error
-      case 13: // Internal Error
       case 14: // Exec Format Error
       default:
         finalStatus = 'Runtime Error';

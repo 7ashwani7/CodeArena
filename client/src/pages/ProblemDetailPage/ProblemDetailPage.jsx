@@ -389,22 +389,34 @@ export function ProblemDetailPage({ invalidPath = false }) {
         sourceCode: currentCode
       });
 
+      const verdict = result.verdict || result.status;
+      const passedCount = result.passedTestCases ?? result.testCaseCounts?.passed ?? 0;
+      const totalCount = result.totalTestCases ?? result.testCaseCounts?.total ?? 0;
+
       setSubmissionResult(result);
       setDrawerTab('submissionResult');
 
-      if (result.status === 'Accepted') {
-        toast.success(`Verdict: Accepted (${result.executionTimeMs}ms)`);
+      if (verdict === 'Accepted') {
+        toast.success(`Verdict: Accepted (${result.executionTimeMs ?? 0}ms)`);
         setProblem((prev) => ({
           ...prev,
           userProgress: { status: 'Solved', solvedAt: new Date() },
           status: 'Solved'
         }));
-        loadSubmissions();
       } else {
-        toast.error(
-          `Verdict: ${result.status} (${result.testCaseCounts.passed}/${result.testCaseCounts.total} passed)`
-        );
+        toast.error(`Verdict: ${verdict} (${passedCount}/${totalCount} passed)`);
+        setProblem((prev) => {
+          if (!prev || prev.status === 'Solved' || prev.userProgress?.status === 'Solved') {
+            return prev;
+          }
+          return {
+            ...prev,
+            userProgress: { ...(prev.userProgress || {}), status: 'Attempted' },
+            status: 'Attempted'
+          };
+        });
       }
+      loadSubmissions();
     } catch (err) {
       if (err.code === 'JUDGE_SERVICE_NOT_CONFIGURED') {
         setJudgeConfigError(err.message);

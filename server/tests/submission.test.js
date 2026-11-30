@@ -744,4 +744,216 @@ describe('Secure Code Submission & Judge0 Integration Workflow', () => {
       expect(res.body.data._id.toString()).toBe(aliceSubmissionId);
     });
   });
+
+  describe('Phase 10 Automated Submission Evaluation, Security & Concurrency', () => {
+    it('evaluates Internal Error verdict, stores full Phase 10 schema fields, and suppresses infra details', async () => {
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          json: () =>
+            Promise.resolve({
+              status: { id: 3, description: 'Accepted' },
+              stdout: '[0, 1]',
+              time: '0.012',
+              memory: '16000'
+            })
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          json: () =>
+            Promise.resolve({
+              status: { id: 13, description: 'Internal Error' },
+              stderr: 'isolate box crash at http://127.0.0.1:2358 /box/main.js',
+              time: '0.005',
+              memory: '8192'
+            })
+        });
+
+      const res = await request(app)
+        .post('/api/submissions')
+        .set('Cookie', otherAuthCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: testProblem._id.toString(),
+          language: 'javascript',
+          sourceCode: 'function twoSum() { return [0, 1]; }'
+        })
+        .expect(201);
+
+      expect(res.body.success).toBe(true);
+      const data = res.body.data;
+      expect(data.verdict).toBe('Internal Error');
+      expect(data.status).toBe('Internal Error');
+      expect(data.passedTestCases).toBe(1);
+      expect(data.totalTestCases).toBe(4);
+      expect(data.executionTimeMs).toBe(12);
+      expect(data.memoryUsageKb).toBe(16000);
+      expect(data.userId).toBe(otherUser._id.toString());
+      expect(data.submittedAt).toBeTruthy();
+      expect(data.safeErrorDetails).toMatch(/unexpected judging error/i);
+      expect(data.safeErrorDetails).not.toMatch(/127\.0\.0\.1|\/box\/|isolate/);
+
+      const saved = await Submission.findById(data.id);
+      expect(saved.verdict).toBe('Internal Error');
+      expect(saved.passedTestCases).toBe(1);
+      expect(saved.totalTestCases).toBe(4);
+      expect(saved.sourceCode).toContain('function twoSum');
+      expect(saved.submittedAt).toBeInstanceOf(Date);
+
+      // Verify filter query works with Internal Error status
+      const historyRes = await request(app)
+        .get('/api/submissions/me')
+        .query({ status: 'Internal Error' })
+        .set('Cookie', otherAuthCookie)
+        .expect(200);
+      expect(historyRes.body.data.some((s) => s._id.toString() === data.id)).toBe(true);
+    });
+
+    it('ignores client-spoofed verdict, passedTestCases, and userId and never exposes hidden test cases', async () => {
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({
+            status: { id: 3, description: 'Accepted' },
+            stdout: '[99, 99]',
+            time: '0.01',
+            memory: '12000'
+          })
+      });
+
+      const res = await request(app)
+        .post('/api/submissions')
+        .set('Cookie', otherAuthCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: testProblem._id.toString(),
+          language: 'javascript',
+          sourceCode: 'function twoSum() { return [99, 99]; }',
+          verdict: 'Accepted',
+          status: 'Accepted',
+          passedTestCases: 99,
+          totalTestCases: 99,
+          userId: regularUser._id.toString()
+        })
+        .expect(201);
+
+      expect(res.body.data.verdict).toBe('Wrong Answer');
+      expect(res.body.data.passedTestCases).toBe(0);
+      expect(res.body.data.totalTestCases).toBe(4);
+      expect(res.body.data.userId).toBe(otherUser._id.toString());
+
+      const publicProblem = await request(app)
+        .get(`/api/problems/${testProblem.slug}`)
+        .expect(200);
+      expect(publicProblem.body.data.judgeTestCases).toBeUndefined();
+    });
+
+    it('sanitizes sandbox paths and internal hosts in Compilation Error details', async () => {
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({
+            status: { id: 6, description: 'Compilation Error' },
+            compile_output: '/box/main.cpp:4:1: error: expected ; near http://127.0.0.1:2358',
+            time: '0',
+            memory: '0'
+          })
+      });
+
+      const res = await request(app)
+        .post('/api/submissions')
+        .set('Cookie', otherAuthCookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: testProblem._id.toString(),
+          language: 'cpp',
+          sourceCode: 'int main() { return }'
+        })
+        .expect(201);
+
+      expect(res.body.data.verdict).toBe('Compilation Error');
+      expect(res.body.data.safeErrorDetails).toContain('main.cpp:4:1');
+      expect(res.body.data.safeErrorDetails).not.toContain('/box/');
+      expect(res.body.data.safeErrorDetails).not.toContain('127.0.0.1:2358');
+    });
+
+    it('prevents duplicate ProblemProgress records and double-counted acceptedCount on concurrent Accepted submissions', async () => {
+      const concurrentUser = await User.create({
+        username: 'concurrent_solver',
+        email: 'concurrent@codearena.dev',
+        passwordHash: 'argon2id_mock_hash',
+        role: 'user'
+      });
+      const concurrentCookie = `${AUTH_COOKIE_NAME}=${signJwtToken({ sub: concurrentUser._id.toString(), role: 'user' })}`;
+
+      const concProblem = await Problem.create({
+        title: 'Concurrent Sum',
+        slug: 'concurrent-sum',
+        difficulty: 'Easy',
+        topics: ['Arrays & Hashing'],
+        description: 'Return [0,1].',
+        constraints: ['n >= 2'],
+        examples: [{ input: '1 2', output: '3', explanation: '1+2=3' }],
+        starterCode: { javascript: 'function solve() {}' },
+        publicationStatus: 'published',
+        judgeTestCases: [{ input: 'hidden_in', expectedOutput: '42', isHidden: true }]
+      });
+
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        json: () =>
+          Promise.resolve({
+            status: { id: 3, description: 'Accepted' },
+            stdout: '42',
+            time: '0.015',
+            memory: '10240'
+          })
+      });
+
+      const responses = await Promise.all(
+        Array.from({ length: 3 }, () =>
+          request(app)
+            .post('/api/submissions')
+            .set('Cookie', concurrentCookie)
+            .set('X-Requested-With', 'XMLHttpRequest')
+            .send({
+              problemId: concProblem._id.toString(),
+              language: 'javascript',
+              sourceCode: 'console.log(42);'
+            })
+        )
+      );
+
+      expect(responses.every((r) => r.status === 201 && r.body.data.verdict === 'Accepted')).toBe(
+        true
+      );
+
+      const progressCount = await ProblemProgress.countDocuments({
+        userId: concurrentUser._id,
+        problemId: concProblem._id
+      });
+      expect(progressCount).toBe(1);
+
+      const progressDoc = await ProblemProgress.findOne({
+        userId: concurrentUser._id,
+        problemId: concProblem._id
+      });
+      expect(progressDoc.status).toBe('Solved');
+      expect(progressDoc.attemptsCount).toBe(3);
+
+      const updatedProblem = await Problem.findById(concProblem._id);
+      expect(updatedProblem.submissionCount).toBe(3);
+      expect(updatedProblem.acceptedCount).toBe(1);
+    });
+  });
 });

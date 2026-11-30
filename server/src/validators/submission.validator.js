@@ -64,7 +64,8 @@ const VALID_STATUSES = [
   'Time Limit Exceeded',
   'Memory Limit Exceeded',
   'Runtime Error',
-  'Compilation Error'
+  'Compilation Error',
+  'Internal Error'
 ];
 
 /**

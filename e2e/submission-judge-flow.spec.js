@@ -172,4 +172,78 @@ test.describe('E2E Flow 4 & 8: Workspace Submission, Judging & Timeout/Failure H
     expect(capturedPayloads.map((p) => p.language)).toEqual(['javascript', 'python', 'cpp', 'java']);
     expect(capturedPayloads.every((p) => p.customInput === '7 11')).toBe(true);
   });
+
+  test('Flow 5: Displays Internal Error verdict without trusting client fields and refreshes submission history', async ({
+    page
+  }) => {
+    let submissionFetchCount = 0;
+
+    await page.route('**/api/submissions/me*', async (route) => {
+      submissionFetchCount += 1;
+      const items =
+        submissionFetchCount > 1
+          ? [
+              {
+                _id: 'sub_internal_e2e',
+                verdict: 'Internal Error',
+                status: 'Internal Error',
+                passedTestCases: 2,
+                totalTestCases: 4,
+                language: 'javascript',
+                executionTimeMs: 18,
+                submittedAt: new Date().toISOString()
+              }
+            ]
+          : [];
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: items, meta: { totalItems: items.length } })
+      });
+    });
+
+    await page.route('**/api/submissions', async (route) => {
+      if (route.request().method() === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}');
+        expect(body.verdict).toBeUndefined();
+        expect(body.status).toBeUndefined();
+        expect(body.passedTestCases).toBeUndefined();
+        expect(body.userId).toBeUndefined();
+
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            data: {
+              id: 'sub_internal_e2e',
+              problemId: 'prob_2sum',
+              language: 'javascript',
+              verdict: 'Internal Error',
+              status: 'Internal Error',
+              passedTestCases: 2,
+              totalTestCases: 4,
+              testCaseCounts: { passed: 2, total: 4 },
+              executionTimeMs: 18,
+              memoryUsageKb: 16384,
+              safeErrorDetails:
+                'An unexpected judging error occurred while evaluating your submission. Please try again.'
+            }
+          })
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto('/problems/two-sum');
+    await expect(page.getByRole('heading', { name: 'Two Sum' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Submit', exact: true }).click();
+    await expect(page.getByText('Internal Error').first()).toBeVisible();
+    await expect(page.getByText(/2 \/ 4 test cases passed/i)).toBeVisible();
+
+    await page.getByRole('tab', { name: /Submissions/i }).click();
+    await expect(page.getByText('2/4', { exact: true })).toBeVisible();
+  });
 });

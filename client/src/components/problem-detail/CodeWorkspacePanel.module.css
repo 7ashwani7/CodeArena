@@ -178,6 +178,10 @@
   color: var(--color-easy);
 }
 
+.statusWarning {
+  color: var(--color-warning);
+}
+
 .statusFailed {
   color: var(--color-hard);
 }

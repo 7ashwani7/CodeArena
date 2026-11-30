@@ -3,7 +3,41 @@ import { Problem } from '../models/Problem.js';
 import { Submission } from '../models/Submission.js';
 import { ProblemProgress } from '../models/ProblemProgress.js';
 import { AppError } from '../utils/apiResponse.js';
-import { executeJudgeTestCase } from './judge0.service.js';
+import { executeJudgeTestCase, sanitizeExecutionText } from './judge0.service.js';
+
+function buildSafeErrorDetails(execResult, testCaseIndex, isHidden) {
+  if (execResult.status === 'Internal Error') {
+    return 'An unexpected judging error occurred while evaluating your submission. Please try again.';
+  }
+  if (execResult.compileOutput) {
+    return sanitizeExecutionText(execResult.compileOutput).slice(0, 1024);
+  }
+  if (isHidden) {
+    return `Failed on hidden test case #${testCaseIndex + 1}`;
+  }
+  if (execResult.stderr) {
+    return sanitizeExecutionText(execResult.stderr).slice(0, 1024);
+  }
+  return `Failed on test case #${testCaseIndex + 1}`;
+}
+
+function normalizeSubmissionSummary(sub) {
+  const verdict = sub.verdict || sub.status;
+  const passedTestCases = sub.passedTestCases ?? sub.testCaseCounts?.passed ?? 0;
+  const totalTestCases = sub.totalTestCases ?? sub.testCaseCounts?.total ?? 0;
+  return {
+    ...sub,
+    status: sub.status || verdict,
+    verdict,
+    passedTestCases,
+    totalTestCases,
+    testCaseCounts: sub.testCaseCounts || {
+      passed: passedTestCases,
+      total: totalTestCases
+    },
+    submittedAt: sub.submittedAt || sub.createdAt
+  };
+}
 
 /**
  * Service managing sandboxed code execution, official submissions, and progress updates.
@@ -171,50 +205,52 @@ export const submissionService = {
       } else {
         finalStatus = execResult.status;
 
-        // Provide safe error description without leaking hidden test case content
-        if (execResult.compileOutput) {
-          safeErrorDetails = execResult.compileOutput.slice(0, 1024);
-        } else if (tc.isHidden) {
-          safeErrorDetails = `Failed on hidden test case #${i + 1}`;
-        } else if (execResult.stderr) {
-          safeErrorDetails = execResult.stderr.slice(0, 1024);
-        } else {
-          safeErrorDetails = `Failed on test case #${i + 1}`;
-        }
+        // Provide safe error description without leaking hidden test case content or internal infra paths
+        safeErrorDetails = buildSafeErrorDetails(execResult, i, Boolean(tc.isHidden));
 
         break;
       }
     }
 
     // Persist formal submission
+    const submittedAt = new Date();
     const submission = await Submission.create({
       userId: user._id,
       problemId: problem._id,
       language,
       sourceCode,
       status: finalStatus,
+      verdict: finalStatus,
+      passedTestCases: passedCount,
+      totalTestCases: testCases.length,
       testCaseCounts: {
         passed: passedCount,
         total: testCases.length
       },
       executionTimeMs: maxTimeMs,
       memoryUsageKb: maxMemoryKb,
+      submittedAt,
       safeErrorDetails
     });
 
-    // Idempotent progress and problem statistics update
+    // Concurrency-safe idempotent progress and problem statistics update
     await this.updateProgressAndStats(user._id, problem._id, finalStatus, submission._id);
 
     return {
       id: submission._id.toString(),
+      userId: submission.userId.toString(),
       problemId: problem._id.toString(),
       problemSlug: problem.slug,
       language: submission.language,
       status: submission.status,
+      verdict: submission.verdict,
+      passedTestCases: submission.passedTestCases,
+      totalTestCases: submission.totalTestCases,
       testCaseCounts: submission.testCaseCounts,
       executionTimeMs: submission.executionTimeMs,
       memoryUsageKb: submission.memoryUsageKb,
       safeErrorDetails: submission.safeErrorDetails,
+      submittedAt: submission.submittedAt,
       createdAt: submission.createdAt
     };
   },
@@ -269,7 +305,7 @@ export const submissionService = {
     }
 
     if (status) {
-      filter.status = status;
+      filter.$or = [{ status }, { verdict: status }];
     }
 
     if (language) {
@@ -293,7 +329,7 @@ export const submissionService = {
     const [submissions, totalItems] = await Promise.all([
       Submission.find(filter)
         .populate('problemId', 'title slug difficulty')
-        .sort({ createdAt: -1 })
+        .sort({ submittedAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(limitNum)
         .lean(),
@@ -303,7 +339,7 @@ export const submissionService = {
     const totalPages = Math.ceil(totalItems / limitNum) || 1;
 
     return {
-      submissions,
+      submissions: submissions.map(normalizeSubmissionSummary),
       meta: {
         page: pageNum,
         limit: limitNum,
@@ -316,64 +352,72 @@ export const submissionService = {
   },
 
   /**
-   * Updates user problem progress and aggregate problem statistics idempotently.
+   * Updates user problem progress and aggregate problem statistics with concurrency-safe idempotency.
    */
   async updateProgressAndStats(userId, problemId, finalStatus, submissionId) {
     const isAccepted = finalStatus === 'Accepted';
 
+    // Ensure a single ProblemProgress record exists; ignore duplicate-key error if a concurrent request created it first
+    try {
+      await ProblemProgress.findOneAndUpdate(
+        { userId, problemId },
+        {
+          $setOnInsert: {
+            status: 'Attempted',
+            attemptsCount: 0
+          }
+        },
+        { upsert: true }
+      );
+    } catch (error) {
+      if (error?.code !== 11000) {
+        throw error;
+      }
+    }
+
     if (isAccepted) {
-      const existing = await ProblemProgress.findOne({ userId, problemId });
-
-      if (!existing || existing.status !== 'Solved') {
-        // First time solved by this user
-        await ProblemProgress.findOneAndUpdate(
-          { userId, problemId },
-          {
-            $set: {
-              status: 'Solved',
-              solvedAt: new Date(),
-              bestSubmissionId: submissionId
-            },
-            $inc: { attemptsCount: 1 }
+      // Atomically transition from non-Solved to Solved at most once across concurrent submissions
+      const firstSolveTransition = await ProblemProgress.findOneAndUpdate(
+        { userId, problemId, status: { $ne: 'Solved' } },
+        {
+          $set: {
+            status: 'Solved',
+            solvedAt: new Date(),
+            bestSubmissionId: submissionId
           },
-          { upsert: true, new: true }
-        );
+          $inc: { attemptsCount: 1 }
+        },
+        { new: true }
+      );
 
+      if (firstSolveTransition) {
         await Problem.findByIdAndUpdate(problemId, {
           $inc: { submissionCount: 1, acceptedCount: 1 }
         });
       } else {
-        // User already solved this problem previously
         await ProblemProgress.findOneAndUpdate(
           { userId, problemId },
           { $inc: { attemptsCount: 1 } }
         );
-
         await Problem.findByIdAndUpdate(problemId, {
           $inc: { submissionCount: 1 }
         });
       }
     } else {
-      // Non-accepted submission
       await ProblemProgress.findOneAndUpdate(
         { userId, problemId },
-        {
-          $setOnInsert: { status: 'Attempted' },
-          $inc: { attemptsCount: 1 }
-        },
-        { upsert: true }
+        { $inc: { attemptsCount: 1 } }
       );
-
       await Problem.findByIdAndUpdate(problemId, {
         $inc: { submissionCount: 1 }
       });
     }
 
-    // Recalculate problem acceptance rate
+    // Recalculate problem acceptance rate using an atomic field update
     const updated = await Problem.findById(problemId);
     if (updated && updated.submissionCount > 0) {
-      updated.acceptanceRate = Math.round((updated.acceptedCount / updated.submissionCount) * 1000) / 10;
-      await updated.save();
+      const rate = Math.round((updated.acceptedCount / updated.submissionCount) * 1000) / 10;
+      await Problem.findByIdAndUpdate(problemId, { $set: { acceptanceRate: rate } });
     }
   },
 

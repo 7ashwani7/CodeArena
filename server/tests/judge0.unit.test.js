@@ -411,5 +411,82 @@ class Solution:
         code: 'JUDGE_SERVICE_UNAVAILABLE'
       });
     });
+
+    it('maps Judge0 status ID 13 and box errors to Internal Error', async () => {
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: { id: 13, description: 'Internal Error' },
+            stderr: 'isolate failed at /box/main.cpp',
+            memory: '2048'
+          })
+      });
+
+      const internalById = await executeJudgeTestCase({
+        sourceCode: 'int main() { return 0; }',
+        language: 'cpp',
+        stdin: '',
+        expectedOutput: ''
+      });
+      expect(internalById.status).toBe('Internal Error');
+      expect(internalById.passed).toBe(false);
+      expect(internalById.stderr).not.toContain('/box/');
+      expect(internalById.stderr).toContain('main.cpp');
+    });
+
+    it('does not leak internal infra URLs, ports, or env variable names in Judge0 errors or diagnostics', async () => {
+      setJudge0ConfigOverride(false);
+      await expect(
+        executeJudgeTestCase({
+          sourceCode: 'console.log(1)',
+          language: 'javascript',
+          stdin: '',
+          expectedOutput: '1'
+        })
+      ).rejects.toSatisfy((err) => {
+        expect(err.code).toBe('JUDGE_SERVICE_NOT_CONFIGURED');
+        expect(err.message).toContain('Judging service is not configured');
+        expect(err.message).not.toMatch(/JUDGE0_API_URL|JUDGE0_API_KEY|RapidAPI/i);
+        return true;
+      });
+
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi.fn().mockRejectedValueOnce(
+        new Error('connect ECONNREFUSED 127.0.0.1:2358')
+      );
+      await expect(
+        executeJudgeTestCase({
+          sourceCode: 'console.log(1)',
+          language: 'javascript',
+          stdin: '',
+          expectedOutput: '1'
+        })
+      ).rejects.toSatisfy((err) => {
+        expect(err.code).toBe('JUDGE_SERVICE_UNAVAILABLE');
+        expect(err.message).not.toMatch(/127\.0\.0\.1|2358|ECONNREFUSED/);
+        return true;
+      });
+
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: { id: 6, description: 'Compilation Error' },
+            compile_output: '/box/Solution.java:4: error: reached http://127.0.0.1:2358'
+          })
+      });
+      const compiled = await executeJudgeTestCase({
+        sourceCode: 'class Solution {}',
+        language: 'java',
+        stdin: '',
+        expectedOutput: ''
+      });
+      expect(compiled.status).toBe('Compilation Error');
+      expect(compiled.compileOutput).not.toContain('/box/');
+      expect(compiled.compileOutput).not.toContain('127.0.0.1:2358');
+      expect(compiled.compileOutput).toContain('Solution.java:4');
+    });
   });
 });

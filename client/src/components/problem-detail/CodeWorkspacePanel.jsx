@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   XCircle,
+  AlertTriangle,
   Clock,
   Cpu,
   Terminal,
@@ -14,7 +15,27 @@ import {
   EditorToolbar,
   CustomInputPanel
 } from '../editor';
+import { formatExecutionTime, formatMemory } from '../../utils/formatters';
 import styles from './CodeWorkspacePanel.module.css';
+
+const WARNING_VERDICTS = new Set([
+  'Time Limit Exceeded',
+  'Memory Limit Exceeded',
+  'Internal Error'
+]);
+
+function getVerdictPresentation(verdict) {
+  if (verdict === 'Accepted') {
+    return { className: styles.statusAccepted, Icon: CheckCircle2 };
+  }
+  if (WARNING_VERDICTS.has(verdict)) {
+    return {
+      className: styles.statusWarning,
+      Icon: verdict === 'Internal Error' ? ShieldAlert : AlertTriangle
+    };
+  }
+  return { className: styles.statusFailed, Icon: XCircle };
+}
 
 /**
  * Right-pane interactive code workspace combining EditorToolbar, MonacoCodeEditor,
@@ -307,48 +328,49 @@ export function CodeWorkspacePanel({
                 <div className={styles.emptyDrawerText}>
                   Click &quot;Submit&quot; to judge your solution against all hidden and visible test cases.
                 </div>
-              ) : (
-                <div className={styles.resultCard}>
-                  <div className={styles.verdictHeader}>
-                    <div
-                      className={`${styles.verdictStatus} ${
-                        submissionResult.status === 'Accepted'
-                          ? styles.statusAccepted
-                          : styles.statusFailed
-                      }`}
-                    >
-                      {submissionResult.status === 'Accepted' ? (
-                        <CheckCircle2 size={18} />
-                      ) : (
-                        <XCircle size={18} />
-                      )}
-                      <span>{submissionResult.status}</span>
+              ) : (() => {
+                const verdict = submissionResult.verdict || submissionResult.status;
+                const passedCount =
+                  submissionResult.passedTestCases ??
+                  submissionResult.testCaseCounts?.passed ??
+                  0;
+                const totalCount =
+                  submissionResult.totalTestCases ?? submissionResult.testCaseCounts?.total ?? 0;
+                const { className: verdictClass, Icon: VerdictIcon } =
+                  getVerdictPresentation(verdict);
+
+                return (
+                  <div className={styles.resultCard}>
+                    <div className={styles.verdictHeader}>
+                      <div className={`${styles.verdictStatus} ${verdictClass}`}>
+                        <VerdictIcon size={18} />
+                        <span>{verdict}</span>
+                      </div>
+
+                      <div className={styles.metricChips}>
+                        <span className={styles.metricChip}>
+                          {passedCount} / {totalCount} test cases passed
+                        </span>
+                        <span className={styles.metricChip}>
+                          <Clock size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                          {formatExecutionTime(submissionResult.executionTimeMs)}
+                        </span>
+                        <span className={styles.metricChip}>
+                          <Cpu size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                          {formatMemory(submissionResult.memoryUsageKb)}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className={styles.metricChips}>
-                      <span className={styles.metricChip}>
-                        {submissionResult.testCaseCounts.passed} /{' '}
-                        {submissionResult.testCaseCounts.total} test cases passed
-                      </span>
-                      <span className={styles.metricChip}>
-                        <Clock size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                        {submissionResult.executionTimeMs} ms
-                      </span>
-                      <span className={styles.metricChip}>
-                        <Cpu size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                        {Math.round((submissionResult.memoryUsageKb || 0) / 1024)} MB
-                      </span>
-                    </div>
+                    {submissionResult.safeErrorDetails && (
+                      <div>
+                        <div className={styles.detailsLabel}>Details:</div>
+                        <div className={styles.errorBox}>{submissionResult.safeErrorDetails}</div>
+                      </div>
+                    )}
                   </div>
-
-                  {submissionResult.safeErrorDetails && (
-                    <div>
-                      <div className={styles.detailsLabel}>Details:</div>
-                      <div className={styles.errorBox}>{submissionResult.safeErrorDetails}</div>
-                    </div>
-                  )}
-                </div>
-              )}
+                );
+              })()}
             </div>
           )}
         </div>

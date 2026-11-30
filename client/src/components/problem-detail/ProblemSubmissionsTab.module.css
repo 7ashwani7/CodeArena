@@ -64,6 +64,11 @@
   color: var(--color-easy);
 }
 
+.statusWarning {
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
 .statusRejected {
   font-weight: 600;
   color: var(--color-hard);
