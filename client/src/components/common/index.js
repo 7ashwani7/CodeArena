@@ -1,4 +1,5 @@
 export * from './Button/Button';
+export * from './Avatar/UserAvatar';
 export * from './Input/Input';
 export * from './Select/Select';
 export * from './Modal/Modal';

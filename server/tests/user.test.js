@@ -525,4 +525,181 @@ describe('User Dashboard, Progress Tracking & Bookmarks Suite', () => {
         .expect(400);
     });
   });
+
+  describe('Phase 11: Public Profiles, Analytics Accuracy, Pagination & Avatar Editing', () => {
+    it('serves shareable public profile analytics accurately while hiding private user data', async () => {
+      const today = new Date();
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+      // Mark easy & medium solved
+      await ProblemProgress.create([
+        { userId: userA._id, problemId: easyProblem._id, status: 'Solved', solvedAt: yesterday },
+        { userId: userA._id, problemId: mediumProblem._id, status: 'Solved', solvedAt: today },
+        { userId: userA._id, problemId: draftProblem._id, status: 'Solved', solvedAt: today }
+      ]);
+
+      // Put one accepted submission older than 12 failed submissions so recency fallback bugs would miss it
+      await Submission.create({
+        userId: userA._id,
+        problemId: easyProblem._id,
+        language: 'javascript',
+        sourceCode: 'SECRET_ACCEPTED_CODE',
+        status: 'Accepted',
+        verdict: 'Accepted',
+        executionTimeMs: 25,
+        memoryUsageKb: 14000,
+        createdAt: yesterday,
+        submittedAt: yesterday
+      });
+
+      const waSubmissions = Array.from({ length: 12 }, (_, idx) => ({
+        userId: userA._id,
+        problemId: hardProblem._id,
+        language: 'python',
+        sourceCode: `SECRET_WA_${idx}`,
+        status: 'Wrong Answer',
+        verdict: 'Wrong Answer',
+        executionTimeMs: 40,
+        createdAt: today,
+        submittedAt: today
+      }));
+      await Submission.create([
+        ...waSubmissions,
+        {
+          userId: userA._id,
+          problemId: draftProblem._id,
+          language: 'cpp',
+          sourceCode: 'DRAFT_CODE',
+          status: 'Accepted',
+          verdict: 'Accepted',
+          createdAt: today,
+          submittedAt: today
+        }
+      ]);
+
+      // Request WITHOUT auth cookie
+      const res = await request(app).get('/api/users/public/ALICE_DEV').expect(200);
+      expect(res.body.success).toBe(true);
+
+      const { profile, overview, codingActivity, topicProgress, activity, recentAcceptedSubmissions } =
+        res.body.data;
+
+      // Public profile fields only
+      expect(profile.username).toBe('alice_dev');
+      expect(profile.name).toBe('Alice Cooper');
+      expect(profile.createdAt).toBeTruthy();
+      expect(profile.email).toBeUndefined();
+      expect(profile.passwordHash).toBeUndefined();
+      expect(profile.role).toBeUndefined();
+
+      // Private analytics fields must not leak
+      expect(overview.bookmarkedCount).toBeUndefined();
+      expect(res.body.data.bookmarkedProblems).toBeUndefined();
+      expect(res.body.data.continueSolving).toBeUndefined();
+
+      // Accuracy checks
+      expect(overview.totalSolved).toBe(2); // draftProblem excluded
+      expect(overview.difficultyStats.easy.solved).toBe(1);
+      expect(overview.difficultyStats.medium.solved).toBe(1);
+      expect(overview.submissions.total).toBe(14);
+      expect(overview.submissions.accepted).toBe(2);
+      expect(overview.submissions.acceptanceRate).toBe(14.3);
+
+      // Coding activity & streaks
+      expect(codingActivity.activeDays).toBe(2);
+      expect(codingActivity.currentStreak).toBe(2);
+      expect(codingActivity.longestStreak).toBe(2);
+      expect(codingActivity.languagesBreakdown.some((l) => l.language === 'python')).toBe(true);
+
+      // Topic proficiency & 90-day calendar
+      expect(topicProgress.length).toBeGreaterThan(0);
+      expect(activity.length).toBe(2);
+
+      // Recent accepted submissions still returns published accepted submission & strips code + drafts
+      expect(recentAcceptedSubmissions.length).toBe(1);
+      expect(recentAcceptedSubmissions[0].problemId.slug).toBe('easy-two-sum');
+      expect(recentAcceptedSubmissions[0].sourceCode).toBeUndefined();
+      expect(recentAcceptedSubmissions[0].safeErrorDetails).toBeUndefined();
+    });
+
+    it('paginates public submission feeds safely without exposing sourceCode or drafts', async () => {
+      await Submission.create([
+        {
+          userId: userA._id,
+          problemId: easyProblem._id,
+          language: 'javascript',
+          sourceCode: 'PRIVATE_JS_1',
+          status: 'Accepted',
+          createdAt: new Date('2026-03-01T10:00:00Z')
+        },
+        {
+          userId: userA._id,
+          problemId: mediumProblem._id,
+          language: 'python',
+          sourceCode: 'PRIVATE_PY_2',
+          status: 'Accepted',
+          createdAt: new Date('2026-03-02T10:00:00Z')
+        },
+        {
+          userId: userA._id,
+          problemId: hardProblem._id,
+          language: 'cpp',
+          sourceCode: 'PRIVATE_CPP_3',
+          status: 'Accepted',
+          createdAt: new Date('2026-03-03T10:00:00Z')
+        },
+        {
+          userId: userA._id,
+          problemId: draftProblem._id,
+          language: 'javascript',
+          sourceCode: 'DRAFT_HIDDEN_CODE',
+          status: 'Accepted',
+          createdAt: new Date('2026-03-04T10:00:00Z')
+        }
+      ]);
+
+      const page1 = await request(app)
+        .get('/api/users/public/alice_dev/submissions?type=accepted&page=1&limit=2')
+        .expect(200);
+
+      expect(page1.body.data.length).toBe(2);
+      expect(page1.body.meta.totalItems).toBe(3); // draftProblem excluded
+      expect(page1.body.meta.totalPages).toBe(2);
+      expect(page1.body.meta.hasNextPage).toBe(true);
+      expect(page1.body.data[0].sourceCode).toBeUndefined();
+
+      const page2 = await request(app)
+        .get('/api/users/public/alice_dev/submissions?type=accepted&page=2&limit=2')
+        .expect(200);
+      expect(page2.body.data.length).toBe(1);
+      expect(page2.body.data[0].problemId.slug).toBe('easy-two-sum');
+    });
+
+    it('updates and validates avatarUrl cleanly and returns 404/400 for invalid public usernames', async () => {
+      const updated = await request(app)
+        .put('/api/users/me/profile')
+        .set('Cookie', userACookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          avatarUrl: 'https://cdn.codearena.dev/avatars/alice.png'
+        })
+        .expect(200);
+
+      expect(updated.body.data.avatarUrl).toBe('https://cdn.codearena.dev/avatars/alice.png');
+      expect(updated.body.data.avatar).toBe('https://cdn.codearena.dev/avatars/alice.png');
+
+      // Unsafe avatar URI rejected
+      await request(app)
+        .put('/api/users/me/profile')
+        .set('Cookie', userACookie)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          avatarUrl: 'javascript:alert(1)'
+        })
+        .expect(400);
+
+      await request(app).get('/api/users/public/unknown_dev_xyz').expect(404);
+      await request(app).get('/api/users/public/me').expect(400);
+    });
+  });
 });

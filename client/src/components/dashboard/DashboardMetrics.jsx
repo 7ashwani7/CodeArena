@@ -5,7 +5,7 @@ import styles from './DashboardMetrics.module.css';
 /**
  * Reusable Dashboard KPI metrics & Easy/Medium/Hard difficulty breakdown.
  */
-export function DashboardMetrics({ overview }) {
+export function DashboardMetrics({ overview, showBookmarks = true, codingActivity = null }) {
   const easyStats = overview.difficultyStats?.easy || overview.difficultyBreakdown?.easy || { solved: 0, total: 0 };
   const mediumStats = overview.difficultyStats?.medium || overview.difficultyBreakdown?.medium || { solved: 0, total: 0 };
   const hardStats = overview.difficultyStats?.hard || overview.difficultyBreakdown?.hard || { solved: 0, total: 0 };
@@ -148,7 +148,11 @@ export function DashboardMetrics({ overview }) {
             </span>
           </div>
           <div className={styles.statSubtext}>
-            {overview.bookmarkedCount || 0} bookmarked problems
+            {showBookmarks
+              ? `${overview.bookmarkedCount || 0} bookmarked problems`
+              : codingActivity
+                ? `${codingActivity.activeDays || 0} active coding day${codingActivity.activeDays === 1 ? '' : 's'}`
+                : 'Workspace submission runs'}
           </div>
         </Card>
       </div>

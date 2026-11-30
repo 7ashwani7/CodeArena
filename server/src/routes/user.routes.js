@@ -5,12 +5,32 @@ import { validate } from '../middleware/validate.js';
 import {
   validateUpdateProfile,
   validateProblemIdParam,
-  validateBookmarkQuery
+  validateBookmarkQuery,
+  validatePublicUsernameParam,
+  validatePublicSubmissionsQuery
 } from '../validators/user.validator.js';
 
 const router = Router();
 
-// All user routes require authentication
+/**
+ * @route   GET /api/users/public/:username
+ * @desc    Get shareable public profile and sanitized analytics by username
+ * @access  Public
+ */
+router.get('/public/:username', validate(validatePublicUsernameParam), userController.getPublicProfile);
+
+/**
+ * @route   GET /api/users/public/:username/submissions
+ * @desc    Get paginated sanitized submissions feed for a public profile
+ * @access  Public
+ */
+router.get(
+  '/public/:username/submissions',
+  validate(validatePublicSubmissionsQuery),
+  userController.getPublicSubmissions
+);
+
+// All /me user routes require authentication
 router.use(requireAuth);
 
 /**

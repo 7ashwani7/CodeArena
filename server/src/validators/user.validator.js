@@ -1,11 +1,55 @@
 import mongoose from 'mongoose';
 
+const PUBLIC_USERNAME_REGEX = /^[a-zA-Z0-9_]{3,30}$/;
+const SUPPORTED_LANGUAGES = ['javascript', 'python', 'cpp', 'java'];
+const PUBLIC_SUBMISSION_TYPES = ['accepted', 'all'];
+
+function validateAvatarField(value, fieldName, errors) {
+  if (typeof value !== 'string') {
+    errors.push({ field: fieldName, message: 'Avatar URL must be a string.' });
+    return;
+  }
+  const trimmed = value.trim();
+  if (trimmed.length > 500) {
+    errors.push({ field: fieldName, message: 'Avatar URL cannot exceed 500 characters.' });
+    return;
+  }
+  if (trimmed.length > 0) {
+    const isSafeUrl =
+      trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/');
+    if (!isSafeUrl) {
+      errors.push({
+        field: fieldName,
+        message: 'Avatar URL must start with https://, http://, or /.'
+      });
+    }
+  }
+}
+
+function validatePaginationFields(query, errors) {
+  const { page, limit } = query || {};
+
+  if (page !== undefined) {
+    const parsedPage = Number(page);
+    if (!Number.isInteger(parsedPage) || parsedPage < 1) {
+      errors.push({ field: 'page', message: 'Page must be a positive integer' });
+    }
+  }
+
+  if (limit !== undefined) {
+    const parsedLimit = Number(limit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 50) {
+      errors.push({ field: 'limit', message: 'Limit must be an integer between 1 and 50' });
+    }
+  }
+}
+
 /**
  * Validate user profile update payload.
  */
 export function validateUpdateProfile(req) {
   const errors = [];
-  const { name, bio, targetRole } = req.body;
+  const { name, bio, targetRole, avatar, avatarUrl } = req.body;
 
   if (name !== undefined) {
     if (typeof name !== 'string') {
@@ -29,6 +73,14 @@ export function validateUpdateProfile(req) {
     } else if (targetRole.trim().length > 100) {
       errors.push({ field: 'targetRole', message: 'Target role cannot exceed 100 characters.' });
     }
+  }
+
+  if (avatar !== undefined) {
+    validateAvatarField(avatar, 'avatar', errors);
+  }
+
+  if (avatarUrl !== undefined) {
+    validateAvatarField(avatarUrl, 'avatarUrl', errors);
   }
 
   return {
@@ -55,24 +107,55 @@ export function validateProblemIdParam(req) {
 }
 
 /**
+ * Validate public username URL parameter.
+ */
+export function validatePublicUsernameParam(req) {
+  const errors = [];
+  const raw = typeof req.params?.username === 'string' ? req.params.username.trim() : '';
+
+  if (!raw || raw.toLowerCase() === 'me' || !PUBLIC_USERNAME_REGEX.test(raw)) {
+    errors.push({
+      field: 'username',
+      message: 'Username must be 3-30 alphanumeric or underscore characters.'
+    });
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+}
+
+/**
  * Validate bookmark pagination query parameters.
  */
 export function validateBookmarkQuery(req) {
   const errors = [];
-  const { page, limit } = req.query;
+  validatePaginationFields(req.query, errors);
 
-  if (page !== undefined) {
-    const parsedPage = Number(page);
-    if (!Number.isInteger(parsedPage) || parsedPage < 1) {
-      errors.push({ field: 'page', message: 'Page must be a positive integer' });
-    }
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+}
+
+/**
+ * Validate public submission feed query parameters and username parameter.
+ */
+export function validatePublicSubmissionsQuery(req) {
+  const { errors } = validatePublicUsernameParam(req);
+  validatePaginationFields(req.query, errors);
+
+  const { type, language } = req.query || {};
+  if (type !== undefined && !PUBLIC_SUBMISSION_TYPES.includes(String(type).toLowerCase())) {
+    errors.push({ field: 'type', message: 'Type must be either accepted or all.' });
   }
 
-  if (limit !== undefined) {
-    const parsedLimit = Number(limit);
-    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 50) {
-      errors.push({ field: 'limit', message: 'Limit must be an integer between 1 and 50' });
-    }
+  if (language !== undefined && !SUPPORTED_LANGUAGES.includes(String(language).toLowerCase())) {
+    errors.push({
+      field: 'language',
+      message: `Language must be one of: ${SUPPORTED_LANGUAGES.join(', ')}.`
+    });
   }
 
   return {

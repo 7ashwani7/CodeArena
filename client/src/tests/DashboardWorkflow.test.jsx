@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { DashboardPage } from '../pages/DashboardPage/DashboardPage';
 import { ProfilePage } from '../pages/ProfilePage/ProfilePage';
 import { AuthProvider } from '../context/AuthContext';
@@ -323,5 +323,149 @@ describe('Dashboard & Progress Tracking Features', () => {
       });
       expect(screen.getByText('Test Coder Updated')).toBeInTheDocument();
     });
+  });
+
+  it('edits avatarUrl in ProfilePage modal when a valid avatar URL is provided', async () => {
+    userService.getUserProfile.mockResolvedValueOnce(mockUser);
+    userService.getUserProgress.mockResolvedValueOnce(mockProgressWithData);
+    userService.updateUserProfile.mockResolvedValueOnce({
+      ...mockUser,
+      avatar: 'https://cdn.example.com/avatar.png',
+      avatarUrl: 'https://cdn.example.com/avatar.png'
+    });
+
+    renderWithProviders(<ProfilePage />);
+    expect(await screen.findByText('Test Coder')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Edit Profile/i }));
+    fireEvent.change(screen.getByLabelText('Avatar URL'), {
+      target: { value: 'https://cdn.example.com/avatar.png' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => {
+      expect(userService.updateUserProfile).toHaveBeenCalledWith({
+        name: mockUser.name,
+        bio: mockUser.bio,
+        targetRole: mockUser.targetRole,
+        avatarUrl: 'https://cdn.example.com/avatar.png'
+      });
+    });
+  });
+
+  it('renders shareable public profile analytics with pagination and hides private fields', async () => {
+    userService.getPublicProfile.mockResolvedValueOnce({
+      profile: {
+        id: 'usr-pub',
+        name: 'Public Dev',
+        username: 'public_coder',
+        avatar: '',
+        avatarUrl: '',
+        bio: 'Public showcase bio',
+        targetRole: 'Systems Engineer',
+        createdAt: '2026-02-01T10:00:00.000Z'
+      },
+      overview: {
+        ...mockProgressWithData.overview,
+        bookmarkedCount: undefined
+      },
+      codingActivity: {
+        activeDays: 5,
+        currentStreak: 3,
+        longestStreak: 4,
+        languagesBreakdown: [{ language: 'javascript', count: 6, accepted: 3 }]
+      },
+      topicProgress: mockProgressWithData.topicProgress,
+      activity: mockProgressWithData.activity,
+      recentAcceptedSubmissions: []
+    });
+
+    userService.getPublicSubmissions
+      .mockResolvedValueOnce({
+        submissions: [
+          {
+            _id: 'pub-1',
+            problemId: {
+              _id: 'p1',
+              title: 'Two Sum',
+              slug: 'two-sum',
+              difficulty: 'Easy',
+              topics: ['Arrays']
+            },
+            language: 'javascript',
+            status: 'Accepted',
+            executionTimeMs: 30,
+            submittedAt: '2026-03-02T12:00:00.000Z'
+          }
+        ],
+        meta: { page: 1, limit: 10, totalItems: 12, totalPages: 2 }
+      })
+      .mockResolvedValueOnce({
+        submissions: [
+          {
+            _id: 'pub-2',
+            problemId: {
+              _id: 'p2',
+              title: 'LRU Cache',
+              slug: 'lru-cache',
+              difficulty: 'Medium',
+              topics: ['Design']
+            },
+            language: 'python',
+            status: 'Accepted',
+            executionTimeMs: 45,
+            submittedAt: '2026-03-01T12:00:00.000Z'
+          }
+        ],
+        meta: { page: 2, limit: 10, totalItems: 12, totalPages: 2 }
+      });
+
+    render(
+      <AuthProvider initialUser={null} autoRestore={false}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/u/public_coder']}>
+            <Routes>
+              <Route path="/u/:username" element={<ProfilePage publicMode />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Public Dev' })).toBeInTheDocument();
+    expect(screen.getByText('@public_coder')).toBeInTheDocument();
+    expect(screen.getByText('3 days')).toBeInTheDocument();
+    expect(await screen.findByText('Two Sum')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit Profile/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+    await waitFor(() => {
+      expect(userService.getPublicSubmissions).toHaveBeenCalledWith(
+        'public_coder',
+        expect.objectContaining({ type: 'accepted', page: 2 })
+      );
+      expect(screen.getByText('LRU Cache')).toBeInTheDocument();
+    });
+  });
+
+  it('displays User Profile Not Found empty state for missing public username', async () => {
+    const notFoundErr = new Error('User profile not found');
+    notFoundErr.status = 404;
+    userService.getPublicProfile.mockRejectedValueOnce(notFoundErr);
+
+    render(
+      <AuthProvider initialUser={null} autoRestore={false}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/u/unknown_dev']}>
+            <Routes>
+              <Route path="/u/:username" element={<ProfilePage publicMode />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    expect(await screen.findByText('User Profile Not Found')).toBeInTheDocument();
   });
 });

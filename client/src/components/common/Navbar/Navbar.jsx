@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Code2, Sun, Moon, Search, Menu, X, LogOut, User } from 'lucide-react';
+import { Code2, Sun, Moon, Search, Menu, X, LogOut } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 import { useAuth } from '../../../context/AuthContext';
 import { Button } from '../Button/Button';
+import { UserAvatar } from '../Avatar/UserAvatar';
 import styles from './Navbar.module.css';
 
 export function Navbar() {
@@ -91,9 +92,13 @@ export function Navbar() {
           {isAuthenticated ? (
             <div className={styles.userMenu}>
               <Link to="/profile" title="View profile" aria-label="View profile">
-                <div className={styles.avatar}>
-                  {user?.name ? user.name[0].toUpperCase() : <User size={14} />}
-                </div>
+                <UserAvatar
+                  src={user?.avatar || user?.avatarUrl}
+                  name={user?.name}
+                  username={user?.username}
+                  className={styles.avatar}
+                  iconSize={14}
+                />
               </Link>
               <button
                 type="button"

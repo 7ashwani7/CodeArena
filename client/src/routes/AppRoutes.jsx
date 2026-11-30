@@ -37,6 +37,8 @@ export function AppRoutes({ healthState }) {
           </ProtectedRoute>
         }
       />
+      <Route path="/u/:username" element={<ProfilePage publicMode />} />
+      <Route path="/users/:username" element={<ProfilePage publicMode />} />
       <Route
         path="/admin"
         element={

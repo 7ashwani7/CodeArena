@@ -80,6 +80,35 @@ export const userController = {
   },
 
   /**
+   * GET /api/users/public/:username
+   * Retrieve shareable public profile & sanitized analytics by username.
+   */
+  async getPublicProfile(req, res, next) {
+    try {
+      const publicData = await userService.getPublicUserProfile(req.params.username);
+      sendSuccess(res, { data: publicData, statusCode: 200 });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * GET /api/users/public/:username/submissions
+   * Retrieve paginated public accepted/summary submissions by username.
+   */
+  async getPublicSubmissions(req, res, next) {
+    try {
+      const { submissions, meta } = await userService.getPublicUserSubmissions(
+        req.params.username,
+        req.query
+      );
+      sendSuccess(res, { data: submissions, meta, statusCode: 200 });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
    * GET /api/users/me/profile
    * Retrieve current user profile details.
    */

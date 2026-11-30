@@ -20,11 +20,48 @@ export const userService = {
   },
 
   /**
-   * Update editable profile fields (name, bio, targetRole).
+   * Fetch shareable public user profile and sanitized analytics by username.
+   * @param {string} username
+   * @returns {Promise<object>}
+   */
+  async getPublicProfile(username) {
+    const response = await api.get(`/users/public/${encodeURIComponent(username)}`);
+    return response.data;
+  },
+
+  /**
+   * Fetch paginated public submissions for a username.
+   * @param {string} username
+   * @param {object} [params]
+   * @param {'accepted' | 'all'} [params.type]
+   * @param {string} [params.language]
+   * @param {number} [params.page]
+   * @param {number} [params.limit]
+   * @returns {Promise<{ submissions: Array, meta: object }>}
+   */
+  async getPublicSubmissions(username, params = {}) {
+    const query = new URLSearchParams();
+    if (params.type) query.set('type', params.type);
+    if (params.language) query.set('language', params.language);
+    if (params.page) query.set('page', params.page);
+    if (params.limit) query.set('limit', params.limit);
+
+    const base = `/users/public/${encodeURIComponent(username)}/submissions`;
+    const endpoint = query.toString() ? `${base}?${query.toString()}` : base;
+    const response = await api.get(endpoint);
+    return {
+      submissions: response.data || [],
+      meta: response.meta || { page: 1, limit: 10, totalItems: 0, totalPages: 1 }
+    };
+  },
+
+  /**
+   * Update editable profile fields (name, bio, targetRole, avatarUrl).
    * @param {object} payload
    * @param {string} [payload.name]
    * @param {string} [payload.bio]
    * @param {string} [payload.targetRole]
+   * @param {string} [payload.avatarUrl]
    * @returns {Promise<object>}
    */
   async updateUserProfile(payload) {
