@@ -7,7 +7,8 @@ import { AuditLog } from '../models/AuditLog.js';
 import {
   buildProblemFilter,
   parseCatalogStatusFilter,
-  parseCatalogSortOption
+  parseCatalogSortOption,
+  escapeRegex
 } from '../utils/queryFilter.js';
 import { getPaginationParams, formatPaginationMeta } from '../utils/pagination.js';
 import { AppError } from '../utils/apiResponse.js';
@@ -404,31 +405,79 @@ export async function getProblemBySlug(slug, { userId = null, includeUnpublished
 }
 
 /**
- * Admin: Retrieve all problems (including drafts) for management overview.
- * Annotates each problem with total submission counts.
+ * Admin: Retrieve problems (including drafts & archived) with optional filtering and pagination.
+ * Returns a plain array when pagination is omitted for backward compatibility.
  */
-export async function getAllAdminProblems() {
-  const problems = await Problem.find({})
-    .sort({ createdAt: -1 })
-    .lean();
+export async function getAllAdminProblems(queryParams = {}) {
+  const { search, difficulty, publicationStatus, topic, page, limit } = queryParams || {};
+  const filter = {};
 
-  if (problems.length === 0) {
-    return [];
+  if (typeof difficulty === 'string' && difficulty.trim() && difficulty.toLowerCase() !== 'all') {
+    filter.difficulty =
+      difficulty.trim().charAt(0).toUpperCase() + difficulty.trim().slice(1).toLowerCase();
+  }
+  if (
+    typeof publicationStatus === 'string' &&
+    publicationStatus.trim() &&
+    publicationStatus !== 'all'
+  ) {
+    filter.publicationStatus = publicationStatus.trim().toLowerCase();
+  }
+  if (typeof topic === 'string' && topic.trim() && topic.trim().toLowerCase() !== 'all') {
+    filter.topics = topic.trim();
+  }
+  if (typeof search === 'string' && search.trim()) {
+    const regex = new RegExp(escapeRegex(search.trim()), 'i');
+    filter.$or = [{ title: regex }, { slug: regex }];
   }
 
-  const problemIds = problems.map((p) => p._id);
-  const submissionCounts = await Submission.aggregate([
-    { $match: { problemId: { $in: problemIds } } },
-    { $group: { _id: '$problemId', totalSubmissions: { $sum: 1 } } }
-  ]);
+  const isPaginated = page !== undefined || limit !== undefined;
+  let problemsQuery = Problem.find(filter).sort({ createdAt: -1 });
+  let totalItems = 0;
+  let parsedPage = 1;
+  let parsedLimit = 20;
 
-  const countMap = new Map();
-  submissionCounts.forEach((s) => countMap.set(s._id.toString(), s.totalSubmissions));
+  if (isPaginated) {
+    parsedPage = Math.max(1, Number.parseInt(page, 10) || 1);
+    parsedLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
+    const skip = (parsedPage - 1) * parsedLimit;
+    const [paged, count] = await Promise.all([
+      problemsQuery.skip(skip).limit(parsedLimit).lean(),
+      Problem.countDocuments(filter)
+    ]);
+    problemsQuery = paged;
+    totalItems = count;
+  } else {
+    problemsQuery = await problemsQuery.lean();
+  }
 
-  return problems.map((p) => ({
-    ...p,
-    totalSubmissions: countMap.get(p._id.toString()) || 0
-  }));
+  const problems = problemsQuery;
+  let annotated = [];
+
+  if (problems.length > 0) {
+    const problemIds = problems.map((p) => p._id);
+    const submissionCounts = await Submission.aggregate([
+      { $match: { problemId: { $in: problemIds } } },
+      { $group: { _id: '$problemId', totalSubmissions: { $sum: 1 } } }
+    ]);
+
+    const countMap = new Map();
+    submissionCounts.forEach((s) => countMap.set(s._id.toString(), s.totalSubmissions));
+
+    annotated = problems.map((p) => ({
+      ...p,
+      totalSubmissions: countMap.get(p._id.toString()) || 0
+    }));
+  }
+
+  if (!isPaginated) {
+    return annotated;
+  }
+
+  return {
+    items: annotated,
+    meta: formatPaginationMeta(totalItems, parsedPage, parsedLimit)
+  };
 }
 
 /**
@@ -631,20 +680,29 @@ export async function deleteProblem(idOrSlug, { force = false } = {}, adminUser 
 }
 
 /**
- * Admin: Retrieve paginated audit logs for administrative oversight.
+ * Admin: Retrieve paginated, filterable audit logs for administrative oversight.
  */
-export async function getAuditLogs({ page = 1, limit = 20 } = {}) {
+export async function getAuditLogs({ page = 1, limit = 20, action, search } = {}) {
   const parsedPage = Math.max(1, parseInt(page, 10) || 1);
   const parsedLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
   const skip = (parsedPage - 1) * parsedLimit;
 
+  const filter = {};
+  if (typeof action === 'string' && action && action !== 'all') {
+    filter.action = action;
+  }
+  if (typeof search === 'string' && search.trim()) {
+    const regex = new RegExp(escapeRegex(search.trim()), 'i');
+    filter.$or = [{ targetTitle: regex }, { adminUsername: regex }];
+  }
+
   const [logs, total] = await Promise.all([
-    AuditLog.find({})
+    AuditLog.find(filter)
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parsedLimit)
       .lean(),
-    AuditLog.countDocuments({})
+    AuditLog.countDocuments(filter)
   ]);
 
   return {

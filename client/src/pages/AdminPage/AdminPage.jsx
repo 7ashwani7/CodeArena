@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -11,22 +11,50 @@ import {
   Trash2,
   Eye,
   EyeOff,
+  Archive,
   Code2,
   CheckCircle2,
   History,
   AlertTriangle,
-  FileText
+  FileText,
+  Activity,
+  BarChart3,
+  Search
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/authService';
 import { problemService } from '../../services/problemService';
+import { adminService } from '../../services/adminService';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Modal } from '../../components/common/Modal/Modal';
 import { Input } from '../../components/common/Input/Input';
 import { Select } from '../../components/common/Select/Select';
+import { Pagination } from '../../components/common/Pagination/Pagination';
+import {
+  AdminOverviewBar,
+  AdminUsersTab,
+  AdminSubmissionsTab,
+  AdminActivityTab,
+  AdminAuditTab
+} from '../../components/admin';
 import { useToast } from '../../context/ToastContext';
 import styles from './AdminPage.module.css';
+
+const COMMON_PROBLEM_TOPICS = [
+  'Arrays & Hashing',
+  'Two Pointers',
+  'Sliding Window',
+  'Stack',
+  'Binary Search',
+  'Linked Lists',
+  'Trees',
+  'Dynamic Programming',
+  'Graphs',
+  'Sorting'
+];
+
+const PROBLEMS_PER_PAGE = 10;
 
 const DIFFICULTY_OPTIONS = [
   { value: 'Easy', label: 'Easy' },
@@ -74,23 +102,25 @@ export function AdminPage() {
   const { user } = useAuth();
   const toast = useToast();
 
-  const [activeTab, setActiveTab] = useState('problems'); // 'problems' | 'audit'
+  const [activeTab, setActiveTab] = useState('problems'); // 'problems' | 'users' | 'submissions' | 'activity' | 'audit'
 
-  // Server authorization state
+  // Server authorization & overview state
   const [adminStatus, setAdminStatus] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [adminOverview, setAdminOverview] = useState(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewDays, setOverviewDays] = useState(30);
 
-  // Problems state
+  // Problems state + filters + pagination
   const [problems, setProblems] = useState([]);
   const [problemsLoading, setProblemsLoading] = useState(true);
   const [problemsError, setProblemsError] = useState('');
-
-  // Audit logs state
-  const [auditLogs, setAuditLogs] = useState([]);
-  const [auditPagination, setAuditPagination] = useState({ page: 1, limit: 15, totalItems: 0, totalPages: 1 });
-  const [auditLoading, setAuditLoading] = useState(false);
-  const [auditError, setAuditError] = useState('');
+  const [problemSearch, setProblemSearch] = useState('');
+  const [problemDifficultyFilter, setProblemDifficultyFilter] = useState('All');
+  const [problemStatusFilter, setProblemStatusFilter] = useState('all');
+  const [problemTopicFilter, setProblemTopicFilter] = useState('All');
+  const [problemPage, setProblemPage] = useState(1);
 
   // Problem Edit / Create Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -124,30 +154,29 @@ export function AdminPage() {
     }
   };
 
+  const loadAdminOverview = useCallback(async (daysWindow = 30) => {
+    if (typeof adminService?.getOverview !== 'function') return;
+    setOverviewLoading(true);
+    try {
+      const data = await adminService.getOverview({ days: daysWindow });
+      if (data) setAdminOverview(data);
+    } catch {
+      // Non-blocking overview fetch
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, []);
+
   const loadAdminProblems = useCallback(async () => {
     setProblemsLoading(true);
     setProblemsError('');
     try {
       const data = await problemService.getAdminProblems();
-      setProblems(data);
+      setProblems(Array.isArray(data) ? data : []);
     } catch (err) {
       setProblemsError(err.message || 'Failed to load problems catalogue');
     } finally {
       setProblemsLoading(false);
-    }
-  }, []);
-
-  const loadAuditLogs = useCallback(async (page = 1) => {
-    setAuditLoading(true);
-    setAuditError('');
-    try {
-      const res = await problemService.getAdminAuditLogs({ page, limit: 15 });
-      setAuditLogs(res.items);
-      setAuditPagination(res.meta);
-    } catch (err) {
-      setAuditError(err.message || 'Failed to load audit logs');
-    } finally {
-      setAuditLoading(false);
     }
   }, []);
 
@@ -168,17 +197,68 @@ export function AdminPage() {
       });
 
     loadAdminProblems();
+    loadAdminOverview(30);
 
     return () => {
       isMounted = false;
     };
-  }, [loadAdminProblems]);
+  }, [loadAdminProblems, loadAdminOverview]);
 
-  useEffect(() => {
-    if (activeTab === 'audit') {
-      loadAuditLogs(1);
-    }
-  }, [activeTab, loadAuditLogs]);
+  const handleOverviewDaysChange = (nextDays) => {
+    setOverviewDays(nextDays);
+    loadAdminOverview(nextDays);
+  };
+
+  const availableTopics = useMemo(() => {
+    const topicSet = new Set(COMMON_PROBLEM_TOPICS);
+    problems.forEach((p) => {
+      (p.topics || []).forEach((t) => topicSet.add(t));
+    });
+    return Array.from(topicSet).sort();
+  }, [problems]);
+
+  const filteredProblems = useMemo(() => {
+    const query = problemSearch.trim().toLowerCase();
+    return problems.filter((p) => {
+      if (query) {
+        const matchesTitle = (p.title || '').toLowerCase().includes(query);
+        const matchesSlug = (p.slug || '').toLowerCase().includes(query);
+        if (!matchesTitle && !matchesSlug) return false;
+      }
+      if (problemDifficultyFilter !== 'All' && p.difficulty !== problemDifficultyFilter) {
+        return false;
+      }
+      if (
+        problemStatusFilter !== 'all' &&
+        (p.publicationStatus || 'published') !== problemStatusFilter
+      ) {
+        return false;
+      }
+      if (problemTopicFilter !== 'All' && !(p.topics || []).includes(problemTopicFilter)) {
+        return false;
+      }
+      return true;
+    });
+  }, [problems, problemSearch, problemDifficultyFilter, problemStatusFilter, problemTopicFilter]);
+
+  const totalProblemPages = Math.max(1, Math.ceil(filteredProblems.length / PROBLEMS_PER_PAGE));
+  const safeProblemPage = Math.min(problemPage, totalProblemPages);
+  const paginatedProblems = useMemo(() => {
+    const start = (safeProblemPage - 1) * PROBLEMS_PER_PAGE;
+    return filteredProblems.slice(start, start + PROBLEMS_PER_PAGE);
+  }, [filteredProblems, safeProblemPage]);
+
+  const handleToggleFormTopic = (topicName) => {
+    const existing = formData.topics
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const hasTopic = existing.includes(topicName);
+    const nextTopics = hasTopic
+      ? existing.filter((t) => t !== topicName)
+      : [...existing, topicName];
+    setFormData((prev) => ({ ...prev, topics: nextTopics.join(', ') }));
+  };
 
   // Form input handlers
   const handleInputChange = (e) => {
@@ -317,7 +397,7 @@ export function AdminPage() {
     setIsPreviewOpen(true);
   };
 
-  // Toggle Publication
+  // Toggle Publication (Published <-> Draft)
   const handleTogglePublication = async (problem) => {
     const newStatus = problem.publicationStatus === 'published' ? 'draft' : 'published';
     try {
@@ -326,8 +406,24 @@ export function AdminPage() {
       setProblems((prev) =>
         prev.map((p) => (p._id === problem._id ? { ...p, publicationStatus: newStatus } : p))
       );
+      loadAdminOverview(overviewDays);
     } catch (err) {
       toast.error(err.message || 'Failed to toggle publication status');
+    }
+  };
+
+  // Direct Archive action
+  const handleArchiveProblem = async (problem) => {
+    if (problem.publicationStatus === 'archived') return;
+    try {
+      await problemService.togglePublication(problem._id, 'archived');
+      toast.success(`Problem "${problem.title}" archived`);
+      setProblems((prev) =>
+        prev.map((p) => (p._id === problem._id ? { ...p, publicationStatus: 'archived' } : p))
+      );
+      loadAdminOverview(overviewDays);
+    } catch (err) {
+      toast.error(err.message || 'Failed to archive problem');
     }
   };
 
@@ -347,6 +443,7 @@ export function AdminPage() {
       setProblems((prev) => prev.filter((p) => p._id !== problemToDelete._id));
       setIsDeleteModalOpen(false);
       setProblemToDelete(null);
+      loadAdminOverview(overviewDays);
     } catch (err) {
       toast.error(err.message || 'Failed to delete problem');
     } finally {
@@ -366,6 +463,7 @@ export function AdminPage() {
       );
       setIsDeleteModalOpen(false);
       setProblemToDelete(null);
+      loadAdminOverview(overviewDays);
     } catch (err) {
       toast.error(err.message || 'Failed to archive problem');
     } finally {
@@ -452,6 +550,7 @@ export function AdminPage() {
         setProblems((prev) => [created, ...prev]);
       }
       setIsModalOpen(false);
+      loadAdminOverview(overviewDays);
     } catch (err) {
       setFormError(err.message || 'Failed to save problem');
     } finally {
@@ -471,6 +570,9 @@ export function AdminPage() {
           Restricted control plane verified via server-side role enforcement (HTTP-only cookie JWT).
         </p>
       </div>
+
+      {/* Live Admin Overview Metrics */}
+      <AdminOverviewBar overview={adminOverview} loading={overviewLoading} />
 
       {/* Grid: Server Auth & Session Info */}
       <div className={styles.grid}>
@@ -558,6 +660,36 @@ export function AdminPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'users'}
+          className={`${styles.tabBtn} ${activeTab === 'users' ? styles.tabBtnActive : ''}`}
+          onClick={() => setActiveTab('users')}
+        >
+          <Users size={16} />
+          User Management
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'submissions'}
+          className={`${styles.tabBtn} ${activeTab === 'submissions' ? styles.tabBtnActive : ''}`}
+          onClick={() => setActiveTab('submissions')}
+        >
+          <Activity size={16} />
+          Submission Monitoring
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'activity'}
+          className={`${styles.tabBtn} ${activeTab === 'activity' ? styles.tabBtnActive : ''}`}
+          onClick={() => setActiveTab('activity')}
+        >
+          <BarChart3 size={16} />
+          Platform Activity
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'audit'}
           className={`${styles.tabBtn} ${activeTab === 'audit' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('audit')}
@@ -576,7 +708,9 @@ export function AdminPage() {
                 <Code2 size={20} color="var(--accent-primary)" />
                 Practice Problems
               </h2>
-              <span className={styles.mgmtCount}>({problems.length} records)</span>
+              <span className={styles.mgmtCount}>
+                ({filteredProblems.length} of {problems.length} records)
+              </span>
             </div>
 
             <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -598,6 +732,70 @@ export function AdminPage() {
                 Create Problem
               </Button>
             </div>
+          </div>
+
+          <div className={styles.problemToolbar}>
+            <div className={styles.searchWrap}>
+              <Search size={14} className={styles.searchIcon} />
+              <input
+                type="search"
+                className={styles.searchInput}
+                value={problemSearch}
+                onChange={(e) => {
+                  setProblemSearch(e.target.value);
+                  setProblemPage(1);
+                }}
+                placeholder="Search problems by title or slug..."
+                aria-label="Search admin problems"
+              />
+            </div>
+
+            <select
+              className={styles.filterSelect}
+              value={problemDifficultyFilter}
+              onChange={(e) => {
+                setProblemDifficultyFilter(e.target.value);
+                setProblemPage(1);
+              }}
+              aria-label="Filter admin problems by difficulty"
+            >
+              <option value="All">All Difficulties</option>
+              <option value="Easy">Easy</option>
+              <option value="Medium">Medium</option>
+              <option value="Hard">Hard</option>
+            </select>
+
+            <select
+              className={styles.filterSelect}
+              value={problemStatusFilter}
+              onChange={(e) => {
+                setProblemStatusFilter(e.target.value);
+                setProblemPage(1);
+              }}
+              aria-label="Filter admin problems by publication status"
+            >
+              <option value="all">All Statuses</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+              <option value="archived">Archived</option>
+            </select>
+
+            <select
+              className={styles.filterSelect}
+              value={problemTopicFilter}
+              onChange={(e) => {
+                setProblemTopicFilter(e.target.value);
+                setProblemPage(1);
+              }}
+              aria-label="Filter admin problems by topic"
+            >
+              <option value="All">All Topics</option>
+              {availableTopics.map((topicName) => (
+                <option key={topicName} value={topicName}>
+                  {topicName}
+                </option>
+              ))}
+            </select>
           </div>
 
           {problemsError && (
@@ -639,17 +837,20 @@ export function AdminPage() {
                       <span style={{ color: 'var(--text-muted)' }}>Loading problems...</span>
                     </td>
                   </tr>
-                ) : problems.length === 0 ? (
+                ) : paginatedProblems.length === 0 ? (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: '2rem' }}>
                       <span style={{ color: 'var(--text-muted)' }}>
-                        No problems found. Click "Create Problem" to add the first one.
+                        {problems.length === 0
+                          ? 'No problems found. Click "Create Problem" to add the first one.'
+                          : 'No problems match the active search or filters.'}
                       </span>
                     </td>
                   </tr>
                 ) : (
-                  problems.map((prob) => {
+                  paginatedProblems.map((prob) => {
                     const isPublished = prob.publicationStatus === 'published';
+                    const isArchived = prob.publicationStatus === 'archived';
                     return (
                       <tr key={prob._id}>
                         <td>
@@ -700,7 +901,7 @@ export function AdminPage() {
                               <FileText size={14} />
                             </button>
 
-                            {/* Toggle Publication Button */}
+                            {/* Toggle Publication Button (Published <-> Draft) */}
                             <button
                               type="button"
                               className={styles.iconActionBtn}
@@ -709,6 +910,18 @@ export function AdminPage() {
                               aria-label={isPublished ? 'Unpublish' : 'Publish'}
                             >
                               {isPublished ? <EyeOff size={14} /> : <Eye size={14} />}
+                            </button>
+
+                            {/* Archive Problem Button */}
+                            <button
+                              type="button"
+                              className={styles.iconActionBtn}
+                              disabled={isArchived}
+                              onClick={() => handleArchiveProblem(prob)}
+                              title={isArchived ? 'Problem is archived' : 'Archive problem'}
+                              aria-label="Archive problem"
+                            >
+                              <Archive size={14} />
                             </button>
 
                             {/* Edit Problem Button */}
@@ -741,139 +954,46 @@ export function AdminPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
 
-      {/* TAB 2: Audit Logs Section */}
-      {activeTab === 'audit' && (
-        <div className={styles.mgmtSection}>
-          <div className={styles.mgmtHeader}>
-            <div className={styles.mgmtTitleGroup}>
-              <h2 className={styles.mgmtTitle}>
-                <History size={20} color="var(--accent-primary)" />
-                Administrative Activity Logs
-              </h2>
-              <span className={styles.mgmtCount}>({auditPagination.totalItems} entries)</span>
-            </div>
-
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<RefreshCw size={13} />}
-              loading={auditLoading}
-              onClick={() => loadAuditLogs(auditPagination.page)}
-            >
-              Refresh Logs
-            </Button>
-          </div>
-
-          {auditError && (
-            <div
-              style={{
-                padding: '0.75rem 1rem',
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                borderRadius: 'var(--radius-sm)',
-                color: 'var(--color-danger)',
-                fontSize: '0.875rem',
-                marginBottom: '1rem'
-              }}
-            >
-              {auditError}
-            </div>
-          )}
-
-          <div className={styles.tableWrapper}>
-            <table className={styles.adminTable} aria-label="Administrative Audit Logs Table">
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Target Problem / Resource</th>
-                  <th>Admin User</th>
-                  <th>Details</th>
-                  <th>Timestamp</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditLoading && auditLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>Loading audit logs...</span>
-                    </td>
-                  </tr>
-                ) : auditLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>No audit log entries recorded yet.</span>
-                    </td>
-                  </tr>
-                ) : (
-                  auditLogs.map((log) => {
-                    let badgeClass = styles.actionUpdate;
-                    if (log.action === 'CREATE_PROBLEM') badgeClass = styles.actionCreate;
-                    else if (log.action === 'TOGGLE_PUBLICATION') badgeClass = styles.actionToggle;
-                    else if (log.action === 'DELETE_PROBLEM') badgeClass = styles.actionDelete;
-                    else if (log.action === 'CREATE_ADMIN') badgeClass = styles.actionAdmin;
-
-                    return (
-                      <tr key={log._id}>
-                        <td>
-                          <span className={`${styles.auditActionBadge} ${badgeClass}`}>
-                            {log.action}
-                          </span>
-                        </td>
-                        <td>
-                          <span style={{ fontWeight: 500 }}>{log.targetTitle || '—'}</span>
-                        </td>
-                        <td>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>
-                            {log.adminUsername}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={styles.auditDetail}>
-                            {JSON.stringify(log.details || {})}
-                          </span>
-                        </td>
-                        <td>
-                          <span style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem' }}>
-                            {new Date(log.createdAt).toLocaleString()}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Audit pagination */}
-          {auditPagination.totalPages > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={auditPagination.page <= 1 || auditLoading}
-                onClick={() => loadAuditLogs(auditPagination.page - 1)}
-              >
-                Previous
-              </Button>
-              <span style={{ alignSelf: 'center', fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-                Page {auditPagination.page} of {auditPagination.totalPages}
+          {totalProblemPages > 1 && (
+            <div className={styles.paginationFooter}>
+              <span className={styles.paginationSummary}>
+                Page {safeProblemPage} of {totalProblemPages} ({filteredProblems.length} problems)
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={auditPagination.page >= auditPagination.totalPages || auditLoading}
-                onClick={() => loadAuditLogs(auditPagination.page + 1)}
-              >
-                Next
-              </Button>
+              <Pagination
+                currentPage={safeProblemPage}
+                totalPages={totalProblemPages}
+                onPageChange={setProblemPage}
+              />
             </div>
           )}
         </div>
       )}
+
+      {/* TAB 2: User Management */}
+      {activeTab === 'users' && (
+        <AdminUsersTab
+          currentAdminId={user?._id || user?.id}
+          onRoleChanged={() => loadAdminOverview(overviewDays)}
+        />
+      )}
+
+      {/* TAB 3: Submission Monitoring */}
+      {activeTab === 'submissions' && <AdminSubmissionsTab />}
+
+      {/* TAB 4: Platform Activity */}
+      {activeTab === 'activity' && (
+        <AdminActivityTab
+          overview={adminOverview}
+          days={overviewDays}
+          onDaysChange={handleOverviewDaysChange}
+          loading={overviewLoading}
+          onRefresh={() => loadAdminOverview(overviewDays)}
+        />
+      )}
+
+      {/* TAB 5: Audit Logs Section */}
+      {activeTab === 'audit' && <AdminAuditTab />}
 
       {/* MODAL 1: Create or Edit Problem */}
       <Modal
@@ -955,13 +1075,34 @@ export function AdminPage() {
             />
           </div>
 
-          <Input
-            label="Topics / Categories (comma-separated)"
-            name="topics"
-            value={formData.topics}
-            onChange={handleInputChange}
-            placeholder="e.g. Binary Search, Arrays & Hashing"
-          />
+          <div>
+            <Input
+              label="Topics / Categories (comma-separated)"
+              name="topics"
+              value={formData.topics}
+              onChange={handleInputChange}
+              placeholder="e.g. Binary Search, Arrays & Hashing"
+            />
+            <div className={styles.topicPicker} aria-label="Quick topic tags">
+              {availableTopics.map((topicName) => {
+                const selectedList = formData.topics
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean);
+                const isSelected = selectedList.includes(topicName);
+                return (
+                  <button
+                    key={topicName}
+                    type="button"
+                    className={`${styles.topicChip} ${isSelected ? styles.topicChipActive : ''}`}
+                    onClick={() => handleToggleFormTopic(topicName)}
+                  >
+                    {isSelected ? `✓ ${topicName}` : `+ ${topicName}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className={styles.formGroup}>
             <label htmlFor="admin-problem-description" className={styles.label}>

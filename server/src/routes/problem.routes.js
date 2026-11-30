@@ -18,7 +18,8 @@ import {
   validateProblemPayload,
   validatePublicationToggle,
   validateDeleteProblem,
-  validateAdminAuditQuery
+  validateAdminAuditQuery,
+  validateAdminProblemsQuery
 } from '../validators/problem.validator.js';
 
 const router = Router();
@@ -40,7 +41,7 @@ router.get('/', optionalAuth, validate(validateProblemQuery), listProblems);
  * @desc    Retrieve all problems (including drafts) for admin management
  * @access  Admin Only
  */
-router.get('/admin/all', requireAuth, requireRole('admin'), adminListProblems);
+router.get('/admin/all', requireAuth, requireRole('admin'), validate(validateAdminProblemsQuery), adminListProblems);
 
 /**
  * @route   GET /api/problems/admin/audit-logs

@@ -10,7 +10,8 @@ const auditLogSchema = new mongoose.Schema(
         'UPDATE_PROBLEM',
         'TOGGLE_PUBLICATION',
         'DELETE_PROBLEM',
-        'CREATE_ADMIN'
+        'CREATE_ADMIN',
+        'UPDATE_USER_ROLE'
       ],
       index: true
     },

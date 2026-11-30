@@ -4,6 +4,7 @@ import problemRoutes from './problem.routes.js';
 import authRoutes from './auth.routes.js';
 import submissionRoutes from './submission.routes.js';
 import userRoutes from './user.routes.js';
+import adminRoutes from './admin.routes.js';
 
 const router = Router();
 
@@ -21,6 +22,9 @@ router.use('/submissions', submissionRoutes);
 
 // Mount user progress, profile, and bookmark routes at /api/users
 router.use('/users', userRoutes);
+
+// Mount administrator control-plane routes at /api/admin
+router.use('/admin', adminRoutes);
 
 export default router;
 

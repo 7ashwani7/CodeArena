@@ -44,9 +44,16 @@ export async function getProblem(req, res, next) {
  */
 export async function adminListProblems(req, res, next) {
   try {
-    const problems = await problemService.getAllAdminProblems();
+    const result = await problemService.getAllAdminProblems(req.query);
+    if (Array.isArray(result)) {
+      return sendSuccess(res, {
+        data: result,
+        message: 'Admin problems retrieved successfully'
+      });
+    }
     return sendSuccess(res, {
-      data: problems,
+      data: result.items,
+      meta: result.meta,
       message: 'Admin problems retrieved successfully'
     });
   } catch (error) {

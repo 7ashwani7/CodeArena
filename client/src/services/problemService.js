@@ -66,11 +66,26 @@ export const problemService = {
   },
 
   /**
-   * Admin: Fetch all problems including drafts
+   * Admin: Fetch problems (including drafts & archived) with optional filters/pagination
+   * @param {object} [params]
    * @returns {Promise<Array>}
    */
-  async getAdminProblems() {
-    const response = await api.get('/problems/admin/all');
+  async getAdminProblems(params = {}) {
+    const searchParams = new URLSearchParams();
+    if (params.search && params.search.trim()) searchParams.set('search', params.search.trim());
+    if (params.difficulty && params.difficulty !== 'All') {
+      searchParams.set('difficulty', params.difficulty);
+    }
+    if (params.publicationStatus && params.publicationStatus !== 'all') {
+      searchParams.set('publicationStatus', params.publicationStatus);
+    }
+    if (params.topic && params.topic !== 'All') searchParams.set('topic', params.topic);
+    if (params.page) searchParams.set('page', params.page);
+    if (params.limit) searchParams.set('limit', params.limit);
+
+    const query = searchParams.toString();
+    const endpoint = query ? `/problems/admin/all?${query}` : '/problems/admin/all';
+    const response = await api.get(endpoint);
     return response.data || [];
   },
 
@@ -85,16 +100,20 @@ export const problemService = {
   },
 
   /**
-   * Admin: Fetch paginated audit logs
+   * Admin: Fetch paginated and filterable audit logs
    * @param {object} params
    * @param {number} [params.page]
    * @param {number} [params.limit]
+   * @param {string} [params.action]
+   * @param {string} [params.search]
    * @returns {Promise<{ items: Array, meta: object }>}
    */
   async getAdminAuditLogs(params = {}) {
     const searchParams = new URLSearchParams();
     if (params.page) searchParams.set('page', params.page);
     if (params.limit) searchParams.set('limit', params.limit);
+    if (params.action && params.action !== 'all') searchParams.set('action', params.action);
+    if (params.search && params.search.trim()) searchParams.set('search', params.search.trim());
     const query = searchParams.toString();
     const endpoint = query ? `/problems/admin/audit-logs?${query}` : '/problems/admin/audit-logs';
     const response = await api.get(endpoint);

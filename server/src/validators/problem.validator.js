@@ -241,12 +241,22 @@ export function validateDeleteProblem(req) {
   };
 }
 
+const VALID_AUDIT_ACTIONS = new Set([
+  'all',
+  'CREATE_PROBLEM',
+  'UPDATE_PROBLEM',
+  'TOGGLE_PUBLICATION',
+  'DELETE_PROBLEM',
+  'CREATE_ADMIN',
+  'UPDATE_USER_ROLE'
+]);
+
 /**
- * Validates pagination query parameters for admin audit logs
+ * Validates pagination and filter query parameters for admin audit logs
  */
 export function validateAdminAuditQuery(req) {
   const errors = [];
-  const { page, limit } = req.query || {};
+  const { page, limit, action, search } = req.query || {};
 
   if (page !== undefined) {
     const p = Number(page);
@@ -260,6 +270,68 @@ export function validateAdminAuditQuery(req) {
     if (!Number.isInteger(l) || l < 1 || l > 100) {
       errors.push({ field: 'limit', message: 'Limit must be an integer between 1 and 100' });
     }
+  }
+
+  if (action !== undefined && (typeof action !== 'string' || !VALID_AUDIT_ACTIONS.has(action))) {
+    errors.push({ field: 'action', message: 'Invalid audit action filter.' });
+  }
+
+  if (search !== undefined && (typeof search !== 'string' || search.length > 100)) {
+    errors.push({ field: 'search', message: 'Search query must be a string up to 100 characters.' });
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+}
+
+/**
+ * Validates optional search, filter, and pagination parameters for GET /api/problems/admin/all
+ */
+export function validateAdminProblemsQuery(req) {
+  const errors = [];
+  const { page, limit, difficulty, publicationStatus, topic, search } = req.query || {};
+
+  if (page !== undefined) {
+    const p = Number(page);
+    if (!Number.isInteger(p) || p < 1) {
+      errors.push({ field: 'page', message: 'Page must be a positive integer greater than 0' });
+    }
+  }
+
+  if (limit !== undefined) {
+    const l = Number(limit);
+    if (!Number.isInteger(l) || l < 1 || l > 100) {
+      errors.push({ field: 'limit', message: 'Limit must be an integer between 1 and 100' });
+    }
+  }
+
+  if (
+    difficulty !== undefined &&
+    difficulty.toLowerCase() !== 'all' &&
+    !VALID_DIFFICULTIES.has(difficulty.toLowerCase())
+  ) {
+    errors.push({ field: 'difficulty', message: 'Difficulty must be All, Easy, Medium, or Hard' });
+  }
+
+  if (
+    publicationStatus !== undefined &&
+    publicationStatus !== 'all' &&
+    !VALID_STATUSES.has(publicationStatus)
+  ) {
+    errors.push({
+      field: 'publicationStatus',
+      message: 'Publication status must be all, published, draft, or archived'
+    });
+  }
+
+  if (topic !== undefined && (typeof topic !== 'string' || topic.length > 100)) {
+    errors.push({ field: 'topic', message: 'Topic filter must be a string up to 100 characters' });
+  }
+
+  if (search !== undefined && (typeof search !== 'string' || search.length > 100)) {
+    errors.push({ field: 'search', message: 'Search term must be a string up to 100 characters' });
   }
 
   return {
