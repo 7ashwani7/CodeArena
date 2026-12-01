@@ -3,6 +3,7 @@ import {
   wrapCodeForExecution,
   executeJudgeTestCase,
   resolveJudge0Language,
+  sanitizeExecutionText,
   DEFAULT_SANDBOX_LIMITS,
   JUDGE0_LANGUAGES
 } from '../src/services/judge0.service.js';
@@ -487,6 +488,72 @@ class Solution:
       expect(compiled.compileOutput).not.toContain('/box/');
       expect(compiled.compileOutput).not.toContain('127.0.0.1:2358');
       expect(compiled.compileOutput).toContain('Solution.java:4');
+    });
+
+    it('forwards problem-specific timeLimitMs and memoryLimitMb bounds to Judge0 payload', async () => {
+      setJudge0ConfigOverride(true);
+
+      let capturedBody = null;
+      globalThis.fetch = vi.fn().mockImplementationOnce(async (_url, options) => {
+        capturedBody = JSON.parse(options.body);
+        return {
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              status: { id: 3, description: 'Accepted' },
+              stdout: '42',
+              time: '0.12',
+              memory: '12000'
+            })
+        };
+      });
+
+      const result = await executeJudgeTestCase({
+        sourceCode: 'console.log(42)',
+        language: 'javascript',
+        stdin: '1',
+        expectedOutput: '42',
+        timeLimitMs: 3500,
+        memoryLimitMb: 256
+      });
+
+      expect(result.passed).toBe(true);
+      expect(capturedBody.cpu_time_limit).toBe(3.5);
+      expect(capturedBody.memory_limit).toBe(256000);
+      expect(capturedBody.wall_time_limit).toBe(8.75);
+      expect(capturedBody.enable_network).toBe(false);
+    });
+
+    it('sanitizes deeply nested paths in linear time without ReDoS and coerces invalid metrics safely', async () => {
+      const start = performance.now();
+      const pathological = `/tmp/${'/'.repeat(5000)}!`;
+      const cleaned = sanitizeExecutionText(pathological);
+      const elapsedMs = performance.now() - start;
+
+      expect(typeof cleaned).toBe('string');
+      expect(elapsedMs).toBeLessThan(100);
+
+      setJudge0ConfigOverride(true);
+      globalThis.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            status: { id: 3, description: 'Accepted' },
+            stdout: '42',
+            time: 'invalid-float',
+            memory: 'not-a-number'
+          })
+      });
+
+      const result = await executeJudgeTestCase({
+        sourceCode: 'console.log(42)',
+        language: 'javascript',
+        stdin: '',
+        expectedOutput: '42'
+      });
+
+      expect(result.timeMs).toBe(0);
+      expect(result.memoryKb).toBe(0);
     });
   });
 });

@@ -27,48 +27,56 @@ export function AuthProvider({ children, initialUser = null, autoRestore = true 
   const [user, setUser] = useState(initialUser);
   const [loading, setLoading] = useState(autoRestore && initialUser === null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [authError, setAuthError] = useState(null);
 
   // Restore authenticated user on page load/refresh using HTTP-only cookie
   const restoreSession = useCallback(async () => {
+    setLoading(true);
+    setAuthError(null);
     try {
       const currentUser = await authService.getCurrentUser();
       setUser(currentUser);
       setSessionExpired(false);
+      return currentUser;
     } catch (err) {
       setUser(null);
       if (err.code === 'SESSION_EXPIRED' || err.code === 'SESSION_REVOKED') {
         setSessionExpired(true);
+      } else if (!err.status || err.status >= 500 || err.code === 'NETWORK_ERROR') {
+        setAuthError(err.message || 'Unable to verify session with server');
       }
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
 
-
   useEffect(() => {
-    let isMounted = true;
-    if (autoRestore) {
-      authService
-        .getCurrentUser()
-        .then((currentUser) => {
-          if (isMounted) {
-            setUser(currentUser);
-            setSessionExpired(false);
-            setLoading(false);
-          }
-        })
-        .catch((err) => {
-          if (isMounted) {
-            setUser(null);
-            if (err.code === 'SESSION_EXPIRED' || err.code === 'SESSION_REVOKED') {
-              setSessionExpired(true);
-            }
-            setLoading(false);
-          }
-        });
-    }
+    if (!autoRestore) return undefined;
+    let active = true;
+    setLoading(true);
+    setAuthError(null);
+    authService
+      .getCurrentUser()
+      .then((currentUser) => {
+        if (!active) return;
+        setUser(currentUser);
+        setSessionExpired(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setUser(null);
+        if (err.code === 'SESSION_EXPIRED' || err.code === 'SESSION_REVOKED') {
+          setSessionExpired(true);
+        } else if (!err.status || err.status >= 500 || err.code === 'NETWORK_ERROR') {
+          setAuthError(err.message || 'Unable to verify session with server');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      isMounted = false;
+      active = false;
     };
   }, [autoRestore]);
 
@@ -78,6 +86,7 @@ export function AuthProvider({ children, initialUser = null, autoRestore = true 
    */
   const login = async ({ email, password, rememberMe = true }) => {
     setLoading(true);
+    setAuthError(null);
     try {
       const data = await authService.login({ email, password, rememberMe });
       setUser(data.user);
@@ -138,6 +147,7 @@ export function AuthProvider({ children, initialUser = null, autoRestore = true 
       isAdmin: user?.role === 'admin',
       loading,
       sessionExpired,
+      authError,
       login,
       register,
       logout,
@@ -145,7 +155,7 @@ export function AuthProvider({ children, initialUser = null, autoRestore = true 
       updateProfile,
       restoreSession
     }),
-    [user, loading, sessionExpired, restoreSession]
+    [user, loading, sessionExpired, authError, restoreSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

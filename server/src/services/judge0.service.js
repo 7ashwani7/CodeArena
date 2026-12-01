@@ -111,7 +111,7 @@ export function sanitizeExecutionText(text) {
     )
     .replace(/\bJUDGE0_[A-Z0-9_]+\b/g, 'JUDGING_CONFIG')
     .replace(
-      /\/(?:box|tmp|sandbox|var\/tmp|isolate|usr\/local\/(?:judge0|isolate)|app)(?:\/[^\s:'"]*)*\/([A-Za-z0-9_.-]+)/g,
+      /\/(?:box|tmp|sandbox|var\/tmp|isolate|usr\/local\/(?:judge0|isolate)|app)(?:\/[^\s:'"/]+)*\/([A-Za-z0-9_.-]+)/g,
       '$1'
     )
     .replace(/\/(?:box|sandbox|isolate)\//g, '')
@@ -126,6 +126,8 @@ export function sanitizeExecutionText(text) {
  * @param {'javascript' | 'python' | 'cpp' | 'java'} params.language
  * @param {string} params.stdin
  * @param {string} params.expectedOutput
+ * @param {number} [params.timeLimitMs]
+ * @param {number} [params.memoryLimitMb]
  * @returns {Promise<{
  *   passed: boolean,
  *   status: string,
@@ -140,7 +142,9 @@ export async function executeJudgeTestCase({
   sourceCode,
   language,
   stdin,
-  expectedOutput
+  expectedOutput,
+  timeLimitMs,
+  memoryLimitMb
 }) {
   // Guard: strictly enforce judging service configuration check without leaking infra env names
   if (!env.isJudge0Configured()) {
@@ -162,6 +166,17 @@ export async function executeJudgeTestCase({
 
   const wrappedCode = wrapCodeForExecution(sourceCode, language);
   const baseUrl = (env.JUDGE0_API_URL || '').replace(/\/+$/, '');
+
+  const cpuTimeLimitSec = Number.isFinite(Number(timeLimitMs)) && Number(timeLimitMs) > 0
+    ? Number(Math.max(0.25, Math.min(15, Number(timeLimitMs) / 1000)).toFixed(2))
+    : DEFAULT_SANDBOX_LIMITS.cpu_time_limit;
+  const memoryLimitKb = Number.isFinite(Number(memoryLimitMb)) && Number(memoryLimitMb) > 0
+    ? Math.max(16000, Math.min(512000, Math.round(Number(memoryLimitMb) * 1000)))
+    : DEFAULT_SANDBOX_LIMITS.memory_limit;
+  const wallTimeLimitSec = Math.max(
+    DEFAULT_SANDBOX_LIMITS.wall_time_limit,
+    Number((cpuTimeLimitSec * 2.5).toFixed(2))
+  );
 
   const headers = {
     'Content-Type': 'application/json',
@@ -190,18 +205,28 @@ export async function executeJudgeTestCase({
           ? encodeBase64(String(expectedOutput))
           : expectedOutput
         : null,
-    cpu_time_limit: DEFAULT_SANDBOX_LIMITS.cpu_time_limit,
-    memory_limit: DEFAULT_SANDBOX_LIMITS.memory_limit,
-    wall_time_limit: DEFAULT_SANDBOX_LIMITS.wall_time_limit
+    cpu_time_limit: cpuTimeLimitSec,
+    memory_limit: memoryLimitKb,
+    wall_time_limit: wallTimeLimitSec,
+    enable_network: false
   };
+
+  const httpTimeoutMs = Math.max(
+    DEFAULT_HTTP_TIMEOUT_MS,
+    Math.ceil(wallTimeLimitSec * 1000) + 5000
+  );
 
   let judgeData;
   try {
-    const response = await fetchWithTimeout(`${baseUrl}/submissions?base64_encoded=${b64Param}&wait=true`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload)
-    });
+    const response = await fetchWithTimeout(
+      `${baseUrl}/submissions?base64_encoded=${b64Param}&wait=true`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      },
+      httpTimeoutMs
+    );
 
     if (!response.ok) {
       const errText = await response.text();
@@ -241,8 +266,10 @@ export async function executeJudgeTestCase({
   const stdout = decodeJudge0Text(judgeData.stdout, useBase64);
   const stderr = sanitizeExecutionText(decodeJudge0Text(judgeData.stderr, useBase64));
   const compileOutput = sanitizeExecutionText(decodeJudge0Text(judgeData.compile_output, useBase64));
-  const timeMs = judgeData.time ? Math.round(Number.parseFloat(judgeData.time) * 1000) : 0;
-  const memoryKb = judgeData.memory ? Number.parseInt(judgeData.memory, 10) : 0;
+  const parsedTimeSec = judgeData.time != null ? Number.parseFloat(judgeData.time) : Number.NaN;
+  const parsedMemoryKb = judgeData.memory != null ? Number.parseInt(judgeData.memory, 10) : Number.NaN;
+  const timeMs = Number.isFinite(parsedTimeSec) && parsedTimeSec >= 0 ? Math.round(parsedTimeSec * 1000) : 0;
+  const memoryKb = Number.isFinite(parsedMemoryKb) && parsedMemoryKb >= 0 ? parsedMemoryKb : 0;
 
   let finalStatus;
   let passed = false;
@@ -254,7 +281,7 @@ export async function executeJudgeTestCase({
     (!isInternalError &&
       statusId >= 7 &&
       statusId <= 14 &&
-      (memoryKb >= DEFAULT_SANDBOX_LIMITS.memory_limit ||
+      (memoryKb >= memoryLimitKb ||
         /MemoryError|OutOfMemoryError|std::bad_alloc|heap out of memory/i.test(stderr)));
 
   if (isMemoryLimitExceeded) {

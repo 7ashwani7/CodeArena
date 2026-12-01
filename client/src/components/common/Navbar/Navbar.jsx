@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Code2, Sun, Moon, Search, Menu, X, LogOut } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
@@ -14,6 +14,31 @@ export function Navbar() {
   const navigate = useNavigate();
 
   const closeMobile = () => setMobileOpen(false);
+
+  useEffect(() => {
+    const handleSlashShortcut = (e) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable ||
+        target?.closest?.('.monaco-editor')
+      ) {
+        return;
+      }
+      e.preventDefault();
+      navigate('/problems');
+      const searchInput = document.querySelector('input[type="search"], input[placeholder*="Search problem"]');
+      if (searchInput && typeof searchInput.focus === 'function') {
+        searchInput.focus();
+      }
+    };
+    window.addEventListener('keydown', handleSlashShortcut);
+    return () => window.removeEventListener('keydown', handleSlashShortcut);
+  }, [navigate]);
 
   return (
     <header className={styles.header}>

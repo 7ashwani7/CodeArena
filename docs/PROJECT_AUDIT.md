@@ -1,161 +1,85 @@
 # CodeArena — Comprehensive Project Technical Audit
 
-> **Phase 01 Deliverable**  
-> **Status:** Completed & Verified  
-> **Auditor:** Senior Full-Stack Software Architect  
-> **Repository:** [CodeArena (GitHub: 7ashwani7/CodeArena)](https://github.com/7ashwani7/CodeArena)
+> **Status:** Completed & Audited (Phase 18)  
+> **Repository:** [7ashwani7/CodeArena](https://github.com/7ashwani7/CodeArena)
 
 ---
 
 ## 1. Executive Summary
 
-CodeArena is a full-stack, production-grade algorithmic coding and automated evaluation platform inspired by LeetCode. It combines a high-performance Single Page Application (SPA) frontend with an enterprise-ready REST API backend, a document database tier, and an isolated remote code execution sandbox.
-
-This technical audit provides an exhaustive evaluation of the existing codebase, verifying its architectural integrity, implemented features, technical debt, security posture, and testing baselines prior to code modifications.
+CodeArena is a full-stack online coding practice and automated evaluation platform engineered as an npm workspaces monorepo (`client/` and `server/`). Across Phases 1 through 18, all core workflows—authentication with server-backed session revocation, problem browsing & workspace execution, Judge0 CE code evaluation, analytics & public/private profiles, bookmark management, admin content/user/submission governance, test-case authoring, security hardening, and deployment readiness—are implemented and verified against local automated suites (`lint`, `build`, `vitest`, and Playwright Chromium).
 
 ---
 
-## 2. Repository Overview & Topology
+## 2. Repository Topology (Actual Structure)
 
-The project is structured as an npm workspaces monorepo containing two decoupled applications (`client` and `server`), shared root configs, end-to-end test suites, and documentation.
-
-```
+```text
 CodeArena/
-├── client/                     # Frontend SPA workspace (React 19 + Vite 8)
+├── client/                         # React 19 + Vite 8 + React Router v7 SPA
 │   ├── src/
-│   │   ├── assets/             # Static graphics, icons, SVGs
-│   │   ├── components/         # Reusable UI & domain components
-│   │   │   ├── common/         # Atomic primitives (Button, Input, Modal, Badge, etc.)
-│   │   │   └── home/           # Marketing, architecture & health overview components
-│   │   ├── context/            # React context providers (Auth, Theme, Toast)
-│   │   ├── contexts/           # Canonical re-exports for structural alignment
-│   │   ├── data/               # Static sample problems, category constants
-│   │   ├── hooks/              # Custom hooks (useDebounce, useHealthCheck)
-│   │   ├── layouts/            # Page shell & layout wrappers (MainLayout)
-│   │   ├── pages/              # Route views (HomePage, ProblemsPage, ProblemDetailPage, etc.)
-│   │   ├── routes/             # AppRoutes, ProtectedRoute, AdminRoute declarations
-│   │   ├── services/           # HTTP API client modules (auth, problem, submission, user)
-│   │   ├── styles/             # Global design tokens and shared CSS variables
-│   │   ├── tests/              # Vitest + React Testing Library integration tests
-│   │   └── utils/              # Client utility formatters and helpers
-│   ├── package.json
+│   │   ├── components/
+│   │   │   ├── admin/              # AdminOverviewBar, AdminUsersTab, AdminSubmissionsTab, AdminActivityTab, AdminAuditTab, AdminProblemEditorModal, AdminTestCasesModal
+│   │   │   ├── common/             # Avatar, Badge, Button, Card, ConfirmationDialog, EmptyState, Footer, Input, Modal, Navbar, Pagination, AdminRoute, ProtectedRoute, Skeleton, StatusBadge, Table, Tabs, Toast
+│   │   │   ├── dashboard/          # ActivityCalendar, BookmarkedPreviewCard, ContinueSolvingCard, DashboardMetrics, RecentSubmissionsCard, TopicProgressCard
+│   │   │   ├── editor/             # CustomInputPanel, EditorToolbar, MonacoCodeEditor
+│   │   │   ├── home/               # CtaSection, FeatureGrid, Hero, HowItWorks, LanguagesSection, WorkspacePreview
+│   │   │   ├── problem-detail/     # CodeWorkspacePanel, ProblemSpecification, ProblemSubmissionsTab
+│   │   │   └── problems/           # BookmarkButton, FilterSidebar, ProblemTable
+│   │   ├── context/                # AuthContext, ThemeContext, ToastContext
+│   │   ├── hooks/                  # useDebounce, useHealthCheck
+│   │   ├── layouts/                # MainLayout
+│   │   ├── pages/                  # HomePage, ProblemsPage, ProblemDetailPage, LoginPage, RegisterPage, DashboardPage, BookmarksPage, ProfilePage (private + public /u/:username), AdminPage, NotFoundPage
+│   │   ├── routes/                 # AppRoutes (React.lazy + Suspense)
+│   │   ├── services/               # api, adminService, authService, problemService, submissionService, userService
+│   │   ├── styles/                 # variables.css
+│   │   ├── tests/                  # Vitest + Testing Library suites (10 files)
+│   │   └── utils/                  # editorStorage, formatters
+│   ├── vercel.json
 │   └── vite.config.js
-├── server/                     # Backend REST API workspace (Node.js + Express 4)
+├── server/                         # Node.js + Express 4 REST API (ESM)
 │   ├── src/
-│   │   ├── config/             # Environment validation (env.js) & DB connector (db.js)
-│   │   ├── controllers/        # Request handlers (auth, problem, submission, user, health)
-│   │   ├── middleware/         # Security, auth, CSRF, rate-limiting, error handling
-│   │   ├── models/             # Mongoose schemas (User, Problem, Submission, Progress, etc.)
-│   │   ├── routes/             # Express route routers
-│   │   ├── scripts/            # Database seeding, admin CLI provisioning
-│   │   ├── services/           # Business logic & Judge0 sandbox integration
-│   │   ├── utils/              # Token signer, logger, comparator, query filters
-│   │   └── validators/         # Request payload validation schemas
-│   ├── tests/                  # Integration and unit test suites (Vitest + Supertest)
-│   ├── package.json
-│   └── vitest.config.js        # Server test runner configuration & local binary cache
-├── docs/                       # Technical architecture & specification documents
-├── e2e/                        # Playwright automated browser test suites
-├── .env.example                # Canonical environment template
-├── package.json                # Monorepo root scripts & dev dependencies
-└── vercel.json                 # Vercel deployment rewrites & API reverse proxy
+│   │   ├── config/                 # db.js, env.js
+│   │   ├── controllers/            # admin, auth, health, problem, submission, user
+│   │   ├── middleware/             # auth, csrf, errorHandler, notFoundHandler, performance, rateLimiter, requestLogger, sanitize, validate
+│   │   ├── models/                 # AuditLog, Bookmark, Problem, ProblemProgress, RefreshToken, Submission, User
+│   │   ├── routes/                 # index, admin, auth, health, problem, submission, user
+│   │   ├── scripts/                # seed.js, createAdmin.js, updateStarterTemplates.js
+│   │   ├── services/               # admin, auth, health, judge0, problem, submission, user
+│   │   ├── utils/                  # apiResponse, codeDriver, logger, outputComparator, pagination, queryFilter, token
+│   │   └── validators/             # admin, auth, problem, submission, user
+│   ├── tests/                      # Vitest + Supertest + mongodb-memory-server (13 files)
+│   └── vitest.config.js
+├── docs/                           # Complete technical, security, test, deployment & final audit docs
+├── e2e/                            # Playwright Chromium end-to-end specs (9 files)
+├── .github/workflows/ci.yml        # GitHub Actions CI matrix (Node 20.x, 22.x)
+├── render.yaml                     # Render Express API blueprint
+└── vercel.json                     # Vercel monorepo frontend + /api proxy rewrite
 ```
 
 ---
 
-## 3. Detailed Functional Audit
+## 3. Verified Implementation Status Across Phases 1–17
 
-### 3.1 Implemented & Production-Ready Functionality
-
-| Subsystem | Feature | Technical Implementation | Files |
-| :--- | :--- | :--- | :--- |
-| **Authentication** | User Registration & Login | Bcrypt password hashing (10 salt rounds), JWT tokens with 15-minute access expiry, 7-day refresh token rotation | `server/src/controllers/auth.controller.js`, `server/src/services/auth.service.js` |
-| **Session Security** | Dual Cookie & Header Auth | Dual-transport: HTTP-only, SameSite=Lax cookies with automatic fallback to `Authorization: Bearer <token>` for cross-origin hosting | `server/src/middleware/auth.js`, `client/src/services/api.js` |
-| **CSRF Defense** | Double-Submit Cookie | Cryptographically signed `_csrf` cookie matched against `x-csrf-token` header on all mutation endpoints | `server/src/middleware/csrf.js`, `client/src/services/api.js` |
-| **Problem Catalog** | Filtering & Pagination | Full-text title/slug search with regex escaping, difficulty filters (`Easy`, `Medium`, `Hard`), category topic filters, clamping to max 50 items | `server/src/utils/queryFilter.js`, `server/src/controllers/problem.controller.js`, `client/src/pages/ProblemsPage/` |
-| **Coding Workspace** | Monaco Editor Integration | Real-time VS Code engine with syntax highlighting for JavaScript, Python, C++, and Java, tab indentation, dark/light theme switching | `client/src/pages/ProblemDetailPage/ProblemDetailPage.jsx` |
-| **Execution Sandbox** | Remote Judge0 Integration | Sandbox compilation with strict limits (2.0s CPU, 128 MB RAM, 5.0s wall time), automatic code wrapping harness for stdin/stdout | `server/src/services/judge0.service.js`, `server/src/utils/outputComparator.js` |
-| **Submission Engine** | Formal Evaluation | Independent sample test runner vs full submission judging; transactional submission persistence; progressive solved-status aggregation | `server/src/services/submission.service.js`, `server/src/models/Submission.js` |
-| **Analytics** | User Dashboard Metrics | MongoDB `$facet` aggregation computing overall solved count, difficulty breakdown, acceptance rate, topic proficiency, 90-day activity calendar | `server/src/services/user.service.js`, `client/src/pages/DashboardPage/` |
-| **Bookmarks** | Problem Bookmarking | Idempotent bookmark toggling, populated retrieval with problem metadata and user's solved state | `server/src/models/Bookmark.js`, `server/src/controllers/user.controller.js` |
-| **Administration** | Problem Lifecycle & Audit | Admin-only CRUD routes for algorithmic problems, draft/published state toggles, immutable audit logging with IP/admin metadata | `server/src/controllers/problem.controller.js`, `server/src/models/AuditLog.js` |
-| **Admin Provisioning**| Secure Admin CLI | Zero-hardcoded credentials CLI provisioning script (`npm run create-admin`) | `server/src/scripts/createAdmin.js` |
+| Area | Status | Key Verification & Implementation Notes |
+| --- | --- | --- |
+| **Architecture & Design System** | Complete | React 19 + Vite 8 + Express 4 + Mongoose 8; dark/light CSS token system (`variables.css`). Verified desktop (`1440px`) and mobile (`375px`) zero horizontal overflow across all 10 routes. |
+| **Landing & Navigation (`HomePage`, `Navbar`, `Footer`)** | Complete | Hero, features grid, how-it-works, language tabs, live preview, health indicator, responsive mobile drawer, functional `/` search shortcut. |
+| **Authentication & Sessions** | Complete | `bcryptjs` (12 salt rounds), `HttpOnly` `codearena_token` cookie (7-day JWT), DB-backed `RefreshToken` session revocation registry, `requireAuth` / `requireRole`, CSRF protection. Note: no email password-reset flow yet ("Forgot password?" displays info notice). |
+| **Dashboard & Profile Analytics** | Complete | Real `$facet` / aggregation pipelines (`totalSolved`, difficulty breakdown, acceptance rate, 90-day activity, topic progress, continue-solving, recent submissions), private `/profile` editing, shareable `/u/:username` public profile hiding private fields. |
+| **Problem Catalogue & Details** | Complete | Debounced search, difficulty/topic/status/bookmark filters, 8 sort options, facet counts, URL search param sync, `inputFormat`/`outputFormat`/constraints/examples/hints/related problems. |
+| **Monaco Editor & Execution** | Complete | `@monaco-editor/react` with JS/Python/C++/Java templates, draft & custom-input persistence, font resizing, fallback editor, `POST /api/submissions/run` sample & custom stdin runner, `POST /api/submissions` judging with all 8 verdicts. Note: live Judge0 CE execution requires external Judge0 credentials (`JUDGE0_API_URL`/`KEY`); automated suites test Judge0 HTTP transport with mocked `fetch` / local stub. |
+| **Bookmarks** | Complete | Dedicated `/bookmarks` page and workspace toggle (`POST`/`DELETE`/`POST .../toggle`), per-user isolation, duplicate prevention index, search/difficulty/topic/status filtering, cascade cleanup on problem deletion. |
+| **Admin Dashboard & Test Cases** | Complete | Overview KPIs/timelines, problem CRUD/publish/archive/force-delete, user search & role management (self/last-admin guards), submission monitoring, audit logs, dedicated `AdminTestCasesModal` (`sample`/`hidden` toggle, sample preview, last-case guard). |
+| **Security & Performance** | Complete | ReDoS sanitizer fixed, HPP array query guards, NoSQL `$`/proto sanitizer, gzip JSON compression, facet caching, `React.lazy` route splitting (`58.69 kB` initial JS entry). |
+| **Testing & Deployment Prep** | Complete / Pre-Cloud | `197` server + `100` client + `19` Playwright E2E tests pass locally; `render.yaml`, `vercel.json`, `client/vercel.json`, `.env.example` templates, and `docs/DEPLOYMENT.md` complete. Live cloud deployment on external Render/Vercel/Atlas accounts pending user execution. |
 
 ---
 
-### 3.2 Incomplete Functionality & Technical Gaps
+## 4. Phase 18 Fixes Applied During Audit
 
-1. **Custom Testcase Ad-Hoc Execution**:
-   - The workspace currently executes against predefined problem examples. Users cannot yet supply arbitrary custom stdin/input values in an interactive console drawer to test ad-hoc inputs without submitting.
-2. **Submission Queue & Backpressure**:
-   - Judge0 requests are dispatched sequentially or polled per test case. In high-traffic bursts, this could exhaust rate limits on external Judge0 instances without an intermediate Redis or in-memory queue.
-3. **User Profile Avatar & Social Links**:
-   - User schema stores basic profile details (name, bio, location, githubUrl, linkedinUrl), but image upload or Gravatar resolution is placeholder-only.
-4. **Editorial & Community Solutions Tab**:
-   - The problem detail view has placeholders for "Editorial" and "Solutions", but they are currently static or informational rather than full markdown community discussion boards.
-
----
-
-### 3.3 Broken / Previously Failing Issues & Applied Fixes
-
-During the initial environment audit, four critical blocking issues were identified and successfully resolved:
-
-1. **Corrupted / Truncated Native Binaries in `node_modules`**:
-   - *Problem:* An interrupted package installation had left `esbuild.exe`, `@rolldown/binding-win32-x64-msvc`, and `@oxlint/binding-win32-x64-msvc` incomplete on disk, throwing `EFTYPE` and `ERR_DLOPEN_FAILED` during build and test runs.
-   - *Resolution:* Cleared truncated directories and re-downloaded intact binaries via clean package audit.
-2. **Node 22+ Experimental `localStorage` Global**:
-   - *Problem:* Node 22/26 sets `globalThis.localStorage` to `undefined` without `--localstorage-file`, causing `TypeError: Cannot read properties of undefined (reading 'getItem')` in jsdom.
-   - *Resolution:* Configured safe storage getters in `ThemeContext.jsx` and `api.js`, and aliased `window.localStorage` in `setup.js`.
-3. **Shebang Syntax Error in Test Runner**:
-   - *Problem:* A `#!/usr/bin/env node` header in `createAdmin.js` caused Vitest's `vite-node` dynamic evaluator to fail with `SyntaxError: Invalid or unexpected token` during module imports in `problem.test.js`.
-   - *Resolution:* Removed the redundant shebang while keeping the file runnable via `node src/scripts/createAdmin.js`.
-4. **MongoDB Memory Server Cache Restrictions**:
-   - *Problem:* `mongodb-memory-server` attempted to write to `%USERPROFILE%\.cache` outside the local workspace sandbox, causing `EPERM` errors.
-   - *Resolution:* Directed `MONGOMS_DOWNLOAD_DIR` to `.cache/mongodb-binaries` in `server/vitest.config.js` and added `.cache/` to `.gitignore`.
-
----
-
-### 3.4 Missing Functionality (Future Roadmap)
-
-- **Contest Mode & Timed Leaderboards**: Live competitive programming contests with synchronized start/end times and penalty calculations.
-- **Code Execution Memory Graph**: Visualization of memory usage and runtime percentiles compared to other submissions.
-- **Multi-File Problem Harnesses**: Support for object-oriented or data-structure problems requiring multi-class setups (e.g. LRU Cache, Trie).
-- **Automated LeetCode Problem Importer/Exporter**: JSON/YAML bulk problem bank import tools.
-
----
-
-## 4. Security Audit & Controls
-
-1. **Secrets Isolation**:
-   - No secrets, credentials, or private keys exist in version control.
-   - `.env` is comprehensively ignored across root and workspaces; `.env.example` provides descriptive placeholders.
-2. **Zero Hidden Testcase Leakage**:
-   - All public endpoints explicitly project out hidden test cases (`.select('-judgeTestCases')`).
-   - Hidden inputs and outputs are never serialized to the client in HTTP responses, even on failed submissions (only failure type, diff summary on sample tests, or testcase index is returned).
-3. **Rate Limiting & Abuse Prevention**:
-   - Global rate limiter (100 req / 15 min on standard endpoints).
-   - Strict auth rate limiter (10 attempts / 15 min on login/register to stop brute-forcing).
-   - Submission rate limiter (20 submissions / min to prevent sandbox starvation).
-   - Source code payload ceiling enforced at 64 KB.
-4. **Code Execution Sandboxing**:
-   - User source code is NEVER executed directly on the Node.js/Express server.
-   - Untrusted code is dispatched to Judge0 CE, which isolates execution within ephemeral Docker containers restricted by Linux cgroups, seccomp, and resource caps.
-
----
-
-## 5. Test Suite Baseline & Health Verification
-
-Current test coverage baseline as of Phase 01 completion:
-
-| Test Suite | Environment | Files | Tests | Passing | Failing |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Client Tests** | Vitest + JSDOM | 5 | 34 | **34** | 0 |
-| **Server Tests** | Vitest + Supertest + MongoMemoryServer | 10 | 143 | **143** | 0 |
-| **Total Unit/Integration** | Vitest Monorepo Runner | **15** | **177** | **177** | **0** |
-| **Linter** | Oxlint (Client + Server) | 105 files | 102 rules | **0 errors, 0 warnings** | — |
-
----
-
-## 6. Audit Conclusion & Phase 01 Sign-off
-
-The repository is healthy, structurally aligned, fully passing all unit and integration tests, cleanly building for production, and ready for Phase 02 implementation.
+1. **Broken `EmptyState` Actions (`EmptyState.jsx`):** Added `action` JSX prop rendering so `BookmarksPage` ("Reset Filters", "Browse Catalogue") and `ProfilePage` ("Browse Problems", "Go Home") CTAs actually render.
+2. **Dead Landing CTA (`WorkspacePreview.jsx`):** Replaced `onAction={() => {}}` with `navigate('/problems')` and dynamic featured problem linking.
+3. **Duplicate Requests & Auth Error Handling (`DashboardPage.jsx`, `AuthContext.jsx`, `ProtectedRoute.jsx`, `AdminRoute.jsx`):** Eliminated double `GET /api/submissions/me` calls on filter/page changes, surfaced connectivity errors + Retry on protected/admin session checks, and guarded all modal close handlers during async submissions.
+4. **Missing Error/Retry States (`ProblemDetailPage.jsx`, `ProblemSubmissionsTab.jsx`, `AdminPage.jsx`, `AdminTestCasesModal.jsx`, `ProblemsPage.jsx`):** Surfaced submission/overview fetch errors cleanly with Retry triggers and cleared stale catalogue results on error.
+5. **ReDoS & HPP Backend Fixes (`judge0.service.js`, `submission.validator.js`, `problem.validator.js`, `user.validator.js`, `auth.validator.js`, `errorHandler.js`, `logger.js`):** Fixed nested quantifier ReDoS in `sanitizeExecutionText`, added `NaN`/timeout guards, prevented `500 TypeError` crashes on missing bodies or array query params, masked raw DB error values in production, and added infra keys to log redaction.
+6. **Responsive Mobile Overflow & Accessibility (`AdminPage.module.css`, `ProblemsPage.module.css`, `MainLayout.module.css`, `ProblemDetailPage.module.css`, `CodeWorkspacePanel.module.css`, `Toast.module.css`, `Table.jsx`, `Modal.jsx`, `AdminProblemEditorModal.jsx`, `variables.css`):** Resolved `523px` (`/problems`) and `901px` (`/admin`) mobile horizontal overflows down to `375/375` across all 10 routes, improved muted text WCAG contrast, added keyboard-accessible `<button>` column sorting + unique IDs/labels in modals, and restored modal focus on close.

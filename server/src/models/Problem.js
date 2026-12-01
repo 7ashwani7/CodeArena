@@ -81,6 +81,18 @@ const problemSchema = new mongoose.Schema(
       cpp: { type: String, default: '' },
       java: { type: String, default: '' }
     },
+    timeLimitMs: {
+      type: Number,
+      default: 2000,
+      min: [250, 'Time limit must be at least 250 ms'],
+      max: [15000, 'Time limit cannot exceed 15000 ms']
+    },
+    memoryLimitMb: {
+      type: Number,
+      default: 128,
+      min: [16, 'Memory limit must be at least 16 MB'],
+      max: [512, 'Memory limit cannot exceed 512 MB']
+    },
     publicationStatus: {
       type: String,
       enum: {
@@ -155,4 +167,4 @@ problemSchema.post('findOneAndDelete', async function cleanupDeletedProblem(doc)
   ]);
 });
 
-export const Problem = mongoose.model('Problem', problemSchema);
+export const Problem = mongoose.models.Problem || mongoose.model('Problem', problemSchema);

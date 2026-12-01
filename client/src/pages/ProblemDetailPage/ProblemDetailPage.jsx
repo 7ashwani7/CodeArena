@@ -86,6 +86,7 @@ export function ProblemDetailPage({ invalidPath = false }) {
   // Submissions history state
   const [mySubmissions, setMySubmissions] = useState([]);
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  const [submissionsError, setSubmissionsError] = useState(null);
   const [isBookmarked, setIsBookmarked] = useState(false);
 
   const fetchProblem = useCallback(async (problemSlug) => {
@@ -126,13 +127,14 @@ export function ProblemDetailPage({ invalidPath = false }) {
   const loadSubmissions = useCallback(async () => {
     if (!user || !problem) return;
     setSubmissionsLoading(true);
+    setSubmissionsError(null);
     try {
       const result = await submissionService.getMySubmissions({
         problemId: problem._id || problem.id
       });
       setMySubmissions(result?.submissions || []);
-    } catch {
-      // Submissions history fetch error handled silently
+    } catch (err) {
+      setSubmissionsError(err?.message || 'Failed to load submission history');
     } finally {
       setSubmissionsLoading(false);
     }
@@ -322,7 +324,7 @@ export function ProblemDetailPage({ invalidPath = false }) {
         input: ex.input,
         expectedOutput: ex.output
       }))
-    : [{ input: 'nums = [2,7,11,15], target = 9', expectedOutput: '[0,1]' }];
+    : [];
 
   const handleRunCode = async () => {
     if (isRunning || isSubmitting || !problem) return;
@@ -431,13 +433,15 @@ export function ProblemDetailPage({ invalidPath = false }) {
   };
 
   const handleSubmitRef = useRef(handleSubmit);
+  const resetConfirmOpenRef = useRef(resetConfirmOpen);
   useLayoutEffect(() => {
     handleSubmitRef.current = handleSubmit;
+    resetConfirmOpenRef.current = resetConfirmOpen;
   });
 
   useLayoutEffect(() => {
     const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !resetConfirmOpenRef.current) {
         e.preventDefault();
         handleSubmitRef.current();
       }
@@ -470,15 +474,15 @@ export function ProblemDetailPage({ invalidPath = false }) {
         <div className={styles.centerState}>
           <div
             className={styles.skeletonBar}
-            style={{ width: '220px', height: '24px', marginBottom: '1rem' }}
+            style={{ width: 'min(220px, 100%)', height: '24px', marginBottom: '1rem' }}
           />
           <div
             className={styles.skeletonBar}
-            style={{ width: '380px', height: '16px', marginBottom: '0.75rem' }}
+            style={{ width: 'min(380px, 100%)', height: '16px', marginBottom: '0.75rem' }}
           />
           <div
             className={styles.skeletonBar}
-            style={{ width: '300px', height: '16px', marginBottom: '2rem' }}
+            style={{ width: 'min(300px, 100%)', height: '16px', marginBottom: '2rem' }}
           />
           <p className={styles.mutedMessage}>Loading problem specification...</p>
         </div>
@@ -634,6 +638,7 @@ export function ProblemDetailPage({ invalidPath = false }) {
                 user={user}
                 submissions={mySubmissions}
                 loading={submissionsLoading}
+                error={submissionsError}
                 onRefresh={loadSubmissions}
               />
             )}

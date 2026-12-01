@@ -299,11 +299,15 @@ async function computeUserAnalytics(userObjectId, { includePrivate = false } = {
     };
   }
 
-  const recentSubmissions = await Submission.find({ userId: userObjectId })
-    .populate('problemId', 'title slug difficulty')
+  const recentSubmissionsRaw = await Submission.find({ userId: userObjectId })
+    .populate('problemId', 'title slug difficulty publicationStatus')
     .sort({ createdAt: -1 })
     .limit(10)
     .lean();
+
+  const recentSubmissions = recentSubmissionsRaw.filter(
+    (s) => s.problemId && s.problemId.publicationStatus === 'published'
+  );
 
   const [bookmarkedCount, recentBookmarks] = await Promise.all([
     Bookmark.countDocuments({ userId: userObjectId }),

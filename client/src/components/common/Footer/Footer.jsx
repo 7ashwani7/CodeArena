@@ -3,10 +3,12 @@ import { Code2, GitBranch } from 'lucide-react';
 import styles from './Footer.module.css';
 
 const CURRENT_YEAR = 2026;
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
 export function Footer({ healthState }) {
   const isHealthy = healthState?.health?.status === 'healthy';
   const isLoading = healthState?.loading;
+  const healthHref = `${API_BASE}/health`;
 
   return (
     <footer className={styles.footer}>
@@ -33,7 +35,7 @@ export function Footer({ healthState }) {
               Sign Up
             </Link>
             <a
-              href="/api/health"
+              href={healthHref}
               target="_blank"
               rel="noopener noreferrer"
               className={styles.link}

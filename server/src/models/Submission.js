@@ -145,5 +145,9 @@ submissionSchema.index({ userId: 1, status: 1, createdAt: -1 });
 submissionSchema.index({ userId: 1, verdict: 1, submittedAt: -1 });
 submissionSchema.index({ userId: 1, language: 1, createdAt: -1 });
 submissionSchema.index({ problemId: 1, status: 1 });
+submissionSchema.index({ createdAt: -1 });
+submissionSchema.index({ submittedAt: -1, createdAt: -1 });
+submissionSchema.index({ status: 1, createdAt: -1 });
 
-export const Submission = mongoose.model('Submission', submissionSchema);
+export const Submission =
+  mongoose.models.Submission || mongoose.model('Submission', submissionSchema);

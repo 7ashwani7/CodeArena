@@ -167,5 +167,49 @@ export const problemService = {
     const endpoint = force ? `/problems/${id}?force=true` : `/problems/${id}`;
     const response = await api.delete(endpoint);
     return response.data;
+  },
+
+  /**
+   * Admin: Fetch all judge test cases (sample & hidden) for a problem
+   * @param {string} id - Problem ID or slug
+   * @returns {Promise<object>}
+   */
+  async getAdminTestCases(id) {
+    const response = await api.get(`/problems/admin/${id}/test-cases`);
+    return response.data;
+  },
+
+  /**
+   * Admin: Add a new test case to a problem
+   * @param {string} id - Problem ID or slug
+   * @param {{ input: string, expectedOutput: string, isHidden: boolean }} testCaseData
+   * @returns {Promise<object>}
+   */
+  async addAdminTestCase(id, testCaseData) {
+    const response = await api.post(`/problems/admin/${id}/test-cases`, testCaseData);
+    return response.data;
+  },
+
+  /**
+   * Admin: Update an existing test case at the given zero-based index
+   * @param {string} id - Problem ID or slug
+   * @param {number} index
+   * @param {{ input: string, expectedOutput: string, isHidden: boolean }} testCaseData
+   * @returns {Promise<object>}
+   */
+  async updateAdminTestCase(id, index, testCaseData) {
+    const response = await api.put(`/problems/admin/${id}/test-cases/${index}`, testCaseData);
+    return response.data;
+  },
+
+  /**
+   * Admin: Delete a test case by zero-based index
+   * @param {string} id - Problem ID or slug
+   * @param {number} index
+   * @returns {Promise<object>}
+   */
+  async deleteAdminTestCase(id, index) {
+    const response = await api.delete(`/problems/admin/${id}/test-cases/${index}`);
+    return response.data;
   }
 };

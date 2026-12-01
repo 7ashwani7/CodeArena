@@ -19,6 +19,7 @@ export function getSystemHealth() {
     environment: env.NODE_ENV,
     uptimeSeconds,
     timestamp: new Date().toISOString(),
+    codeExecutionConfigured: env.isJudge0Configured(),
     database: {
       status: dbStatus.status,
       readyState: dbStatus.readyState,

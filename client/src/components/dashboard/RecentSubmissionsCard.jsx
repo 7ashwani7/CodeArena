@@ -41,9 +41,15 @@ export function RecentSubmissionsCard({ recentSubmissions = [], onViewAll }) {
             return (
               <div key={sub._id} className={styles.submissionItem}>
                 <div className={styles.itemLeft}>
-                  <Link to={`/problems/${prob.slug || ''}`} className={styles.submissionTitle}>
-                    {prob.title || 'Unknown Problem'}
-                  </Link>
+                  {prob.slug ? (
+                    <Link to={`/problems/${prob.slug}`} className={styles.submissionTitle}>
+                      {prob.title || 'Unknown Problem'}
+                    </Link>
+                  ) : (
+                    <span className={styles.submissionTitle}>
+                      {prob.title || 'Unavailable Problem'}
+                    </span>
+                  )}
                   <div className={styles.itemMeta}>
                     {sub.language} · {formatDateTime(sub.createdAt)}
                   </div>

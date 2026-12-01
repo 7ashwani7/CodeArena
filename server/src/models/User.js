@@ -26,6 +26,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       trim: true,
       lowercase: true,
+      maxlength: [254, 'Email address cannot exceed 254 characters'],
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address']
     },
     passwordHash: {
@@ -78,6 +79,9 @@ const userSchema = new mongoose.Schema(
 );
 
 // Unique indexes are automatically declared on username and email in the schema above
+// Indexes supporting admin role governance, filtering, and analytics timelines
+userSchema.index({ role: 1 });
+userSchema.index({ createdAt: -1 });
 
 /**
  * Compare candidate password with stored hash
@@ -100,5 +104,5 @@ userSchema.statics.hashPassword = async function (password) {
   return bcrypt.hash(password, SALT_ROUNDS);
 };
 
-export const User = mongoose.model('User', userSchema);
+export const User = mongoose.models.User || mongoose.model('User', userSchema);
 

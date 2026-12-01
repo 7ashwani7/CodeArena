@@ -21,6 +21,24 @@ export const authRateLimiter = rateLimit({
 });
 
 /**
+ * General API rate limiter protecting public, profile, and admin endpoints from automated scraping/DoS.
+ */
+export const apiRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 300, // 300 API requests per 15 minutes per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.isTest,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests from this IP. Please slow down and try again shortly.'
+    }
+  }
+});
+
+/**
  * Rate limiter for code execution and submission dispatches.
  */
 export const submissionRateLimiter = rateLimit({

@@ -147,7 +147,7 @@ export function DashboardPage() {
   const handleRemoveBookmark = async (problemId) => {
     try {
       await userService.removeBookmark(problemId);
-      setBookmarks((prev) => prev.filter((b) => b.problem._id !== problemId));
+      setBookmarks((prev) => prev.filter((b) => b.problem?._id !== problemId));
       toast.info('Bookmark removed');
       setProgressData((prev) =>
         prev
@@ -169,21 +169,15 @@ export function DashboardPage() {
   };
 
   const handleFilterChange = (key, value) => {
-    const updated = { ...historyFilters, [key]: value, page: 1 };
-    setHistoryFilters(updated);
-    loadHistory(updated);
+    setHistoryFilters((prev) => ({ ...prev, [key]: value, page: 1 }));
   };
 
   const handleHistoryPageChange = (newPage) => {
-    const updated = { ...historyFilters, page: newPage };
-    setHistoryFilters(updated);
-    loadHistory(updated);
+    setHistoryFilters((prev) => ({ ...prev, page: newPage }));
   };
 
   const handleResetHistoryFilters = () => {
-    const reset = { status: '', language: '', startDate: '', endDate: '', page: 1 };
-    setHistoryFilters(reset);
-    loadHistory(reset);
+    setHistoryFilters({ status: '', language: '', startDate: '', endDate: '', page: 1 });
   };
 
   const overview = progressData?.overview || {
@@ -452,9 +446,15 @@ export function DashboardPage() {
                       <TableRow key={sub._id}>
                         <TableCell>
                           <div className={styles.tableProblemCell}>
-                            <Link to={`/problems/${prob.slug || ''}`} className={styles.submissionTitle}>
-                              {prob.title || 'Untitled Problem'}
-                            </Link>
+                            {prob.slug ? (
+                              <Link to={`/problems/${prob.slug}`} className={styles.submissionTitle}>
+                                {prob.title || 'Untitled Problem'}
+                              </Link>
+                            ) : (
+                              <span className={styles.submissionTitle}>
+                                {prob.title || 'Unavailable Problem'}
+                              </span>
+                            )}
                             {prob.difficulty && (
                               <Badge variant={prob.difficulty.toLowerCase()}>
                                 {prob.difficulty}
@@ -562,9 +562,13 @@ export function DashboardPage() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <Link to={`/problems/${prob.slug}`} className={styles.submissionTitle}>
-                            {prob.title}
-                          </Link>
+                          {prob.slug ? (
+                            <Link to={`/problems/${prob.slug}`} className={styles.submissionTitle}>
+                              {prob.title}
+                            </Link>
+                          ) : (
+                            <span className={styles.submissionTitle}>{prob.title || 'Unavailable Problem'}</span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <Badge variant={prob.difficulty?.toLowerCase()}>{prob.difficulty}</Badge>
@@ -584,11 +588,13 @@ export function DashboardPage() {
                         </TableCell>
                         <TableCell align="right">
                           <div className={styles.bookmarkActions}>
-                            <Link to={`/problems/${prob.slug}`}>
-                              <Button variant="secondary" size="sm">
-                                Practice
-                              </Button>
-                            </Link>
+                            {prob.slug && (
+                              <Link to={`/problems/${prob.slug}`}>
+                                <Button variant="secondary" size="sm">
+                                  Practice
+                                </Button>
+                              </Link>
+                            )}
                             <Button
                               variant="ghost"
                               size="sm"

@@ -31,8 +31,20 @@ export function csrfProtection(req, res, next) {
   if (origin && env.isProduction) {
     try {
       const originUrl = new URL(origin);
-      const expectedUrl = new URL(env.CLIENT_ORIGIN);
-      if (originUrl.origin !== expectedUrl.origin) {
+      const allowedOrigins = (env.ALLOWED_ORIGINS && env.ALLOWED_ORIGINS.length > 0
+        ? env.ALLOWED_ORIGINS
+        : [env.CLIENT_ORIGIN]
+      )
+        .map((allowed) => {
+          try {
+            return new URL(allowed).origin;
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+
+      if (!allowedOrigins.includes(originUrl.origin)) {
         return next(
           new AppError('Forbidden: Cross-origin request rejected.', 403, 'CSRF_INVALID_ORIGIN')
         );
@@ -48,29 +60,30 @@ export function csrfProtection(req, res, next) {
   const submittedToken = req.headers['x-csrf-token'] || req.body?._csrf;
   const isAjax = req.headers['x-requested-with'] === 'XMLHttpRequest';
 
-  // If token is submitted, it must match the cookie value
-  if (submittedToken && csrfToken && submittedToken === csrfToken) {
+  // If a CSRF token header/body field is submitted, always verify it in constant time
+  // before permitting X-Requested-With fallback so forged tokens are never accepted.
+  if (typeof submittedToken === 'string' && submittedToken.length > 0 && csrfToken) {
+    const submittedBuf = Buffer.from(submittedToken, 'utf-8');
+    const cookieBuf = Buffer.from(csrfToken, 'utf-8');
+    const tokensMatch =
+      submittedBuf.length === cookieBuf.length && crypto.timingSafeEqual(submittedBuf, cookieBuf);
+    if (!tokensMatch) {
+      return next(new AppError('Forbidden: Invalid CSRF token.', 403, 'CSRF_TOKEN_MISMATCH'));
+    }
     return next();
   }
 
-  // Custom header X-Requested-With is also safe because browsers do not allow
-  // cross-origin HTML forms to send custom headers without CORS preflight approval
+  // Custom header X-Requested-With is safe for CORS preflight-enforced AJAX requests
+  // when no explicit CSRF token mismatch occurred.
   if (isAjax) {
     return next();
   }
 
   // If a session cookie is present on state mutation, strict CSRF validation is required
   if (req.cookies?.[AUTH_COOKIE_NAME]) {
-    if (!submittedToken && !isAjax) {
-      return next(
-        new AppError('Forbidden: Missing CSRF token or custom header.', 403, 'CSRF_TOKEN_MISSING')
-      );
-    }
-    if (submittedToken !== csrfToken) {
-      return next(
-        new AppError('Forbidden: Invalid CSRF token.', 403, 'CSRF_TOKEN_MISMATCH')
-      );
-    }
+    return next(
+      new AppError('Forbidden: Missing CSRF token or custom header.', 403, 'CSRF_TOKEN_MISSING')
+    );
   }
 
   next();

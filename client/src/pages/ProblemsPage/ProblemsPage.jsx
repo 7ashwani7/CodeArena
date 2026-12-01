@@ -144,6 +144,14 @@ export function ProblemsPage() {
       );
     } catch (err) {
       setError(err.message || 'Failed to load practice problems from server');
+      setProblems([]);
+      setMeta((prev) => ({
+        ...prev,
+        totalItems: 0,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPrevPage: false
+      }));
     } finally {
       setLoading(false);
     }

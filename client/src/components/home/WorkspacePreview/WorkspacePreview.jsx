@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   FileText,
   Terminal,
@@ -21,6 +21,9 @@ export function WorkspacePreview({
   error = null,
   onRetry
 }) {
+  const navigate = useNavigate();
+  const featuredSlug = problems[0]?.slug || 'two-sum';
+
   return (
     <section className={styles.section} id="preview">
       <div className={styles.header}>
@@ -73,7 +76,7 @@ export function WorkspacePreview({
               <Code2 size={14} />
               <span>JavaScript (Node.js)</span>
             </div>
-            <Link to="/problems/two-sum">
+            <Link to={`/problems/${featuredSlug}`}>
               <Button variant="primary" size="sm">
                 Open in Workspace
               </Button>
@@ -157,7 +160,7 @@ export function WorkspacePreview({
             title="No problems available yet"
             description="The problem bank is currently empty. Check back soon or explore the full catalogue."
             actionLabel="Open Catalogue"
-            onAction={() => {}}
+            onAction={() => navigate('/problems')}
           />
         )}
 

@@ -35,34 +35,8 @@ export function HomePage({ healthState }) {
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-
-    async function fetchInitial() {
-      setProblemsLoading(true);
-      setProblemsError(null);
-      try {
-        const res = await problemService.getProblems({ limit: 3, page: 1 });
-        if (isMounted) {
-          setProblems(res.problems || []);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setProblemsError(err.message || 'Could not retrieve problem catalogue from API.');
-          setProblems([]);
-        }
-      } finally {
-        if (isMounted) {
-          setProblemsLoading(false);
-        }
-      }
-    }
-
-    fetchInitial();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    loadFeaturedProblems();
+  }, [loadFeaturedProblems]);
 
   const featuredSlug = problems[0]?.slug || 'two-sum';
 

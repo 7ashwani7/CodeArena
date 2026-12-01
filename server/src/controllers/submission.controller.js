@@ -33,7 +33,8 @@ export const submissionController = {
         problemId,
         language,
         sourceCode,
-        customInput
+        customInput,
+        user: req.user
       });
 
       sendSuccess(res, { data: result, statusCode: 200 });

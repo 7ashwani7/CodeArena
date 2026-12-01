@@ -8,7 +8,7 @@ const MAX_CUSTOM_INPUT_BYTES = 16384; // 16 KB
  * Validate submission / run execution request body.
  */
 export function validateSubmissionPayload(req, res, next) {
-  const { problemId, language, sourceCode, customInput } = req.body;
+  const { problemId, language, sourceCode, customInput } = req.body || {};
 
   if (!problemId || typeof problemId !== 'string' || !problemId.trim()) {
     return next(new AppError('Problem ID or slug is required.', 400, 'INVALID_PROBLEM_ID'));
@@ -90,7 +90,7 @@ export function validateSubmissionHistoryQuery(req) {
   }
 
   if (status !== undefined && status !== '') {
-    if (!VALID_STATUSES.includes(status)) {
+    if (typeof status !== 'string' || !VALID_STATUSES.includes(status)) {
       errors.push({
         field: 'status',
         message: `Invalid status filter '${status}'. Allowed values: ${VALID_STATUSES.join(', ')}`
@@ -99,7 +99,7 @@ export function validateSubmissionHistoryQuery(req) {
   }
 
   if (language !== undefined && language !== '') {
-    if (!VALID_LANGUAGES.includes(language.toLowerCase())) {
+    if (typeof language !== 'string' || !VALID_LANGUAGES.includes(language.toLowerCase())) {
       errors.push({
         field: 'language',
         message: `Invalid language filter '${language}'. Allowed values: ${VALID_LANGUAGES.join(', ')}`

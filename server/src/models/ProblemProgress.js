@@ -45,4 +45,5 @@ const problemProgressSchema = new mongoose.Schema(
 problemProgressSchema.index({ userId: 1, problemId: 1 }, { unique: true });
 problemProgressSchema.index({ userId: 1, status: 1 });
 
-export const ProblemProgress = mongoose.model('ProblemProgress', problemProgressSchema);
+export const ProblemProgress =
+  mongoose.models.ProblemProgress || mongoose.model('ProblemProgress', problemProgressSchema);

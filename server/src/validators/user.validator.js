@@ -17,8 +17,10 @@ function validateAvatarField(value, fieldName, errors) {
     return;
   }
   if (trimmed.length > 0) {
+    const isRelativeSafe =
+      trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\');
     const isSafeUrl =
-      trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/');
+      trimmed.startsWith('https://') || trimmed.startsWith('http://') || isRelativeSafe;
     if (!isSafeUrl) {
       errors.push({
         field: fieldName,
@@ -51,13 +53,19 @@ function validatePaginationFields(query, errors) {
  */
 export function validateUpdateProfile(req) {
   const errors = [];
-  const { name, bio, targetRole, avatar, avatarUrl } = req.body;
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const { name, bio, targetRole, avatar, avatarUrl } = body;
 
   if (name !== undefined) {
     if (typeof name !== 'string') {
       errors.push({ field: 'name', message: 'Name must be a string.' });
-    } else if (name.trim().length > 60) {
-      errors.push({ field: 'name', message: 'Name cannot exceed 60 characters.' });
+    } else {
+      const sanitizedName = name.replace(/[<>]/g, '').trim();
+      if (sanitizedName.length > 60) {
+        errors.push({ field: 'name', message: 'Name cannot exceed 60 characters.' });
+      } else if (req.body && typeof req.body === 'object') {
+        req.body.name = sanitizedName;
+      }
     }
   }
 

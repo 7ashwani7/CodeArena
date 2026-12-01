@@ -162,3 +162,79 @@ export async function adminDeleteProblem(req, res, next) {
     return next(error);
   }
 }
+
+/**
+ * Admin: GET /api/problems/admin/:id/test-cases
+ */
+export async function adminGetTestCases(req, res, next) {
+  try {
+    const result = await problemService.getAdminProblemTestCases(req.params.id);
+    return sendSuccess(res, {
+      data: result,
+      message: 'Problem test cases retrieved successfully'
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/**
+ * Admin: POST /api/problems/admin/:id/test-cases
+ */
+export async function adminAddTestCase(req, res, next) {
+  try {
+    const result = await problemService.addAdminTestCase(req.params.id, req.body, req.user, req.ip);
+    return sendSuccess(
+      res,
+      {
+        data: result,
+        message: 'Test case added successfully'
+      },
+      null,
+      201
+    );
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/**
+ * Admin: PUT /api/problems/admin/:id/test-cases/:index
+ */
+export async function adminUpdateTestCase(req, res, next) {
+  try {
+    const result = await problemService.updateAdminTestCase(
+      req.params.id,
+      req.params.index,
+      req.body,
+      req.user,
+      req.ip
+    );
+    return sendSuccess(res, {
+      data: result,
+      message: 'Test case updated successfully'
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/**
+ * Admin: DELETE /api/problems/admin/:id/test-cases/:index
+ */
+export async function adminDeleteTestCase(req, res, next) {
+  try {
+    const result = await problemService.deleteAdminTestCase(
+      req.params.id,
+      req.params.index,
+      req.user,
+      req.ip
+    );
+    return sendSuccess(res, {
+      data: result,
+      message: 'Test case deleted successfully'
+    });
+  } catch (error) {
+    return next(error);
+  }
+}

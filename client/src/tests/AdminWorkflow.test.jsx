@@ -22,7 +22,11 @@ vi.mock('../services/problemService', () => ({
     createProblem: vi.fn(),
     updateProblem: vi.fn(),
     togglePublication: vi.fn(),
-    deleteProblem: vi.fn()
+    deleteProblem: vi.fn(),
+    getAdminTestCases: vi.fn(),
+    addAdminTestCase: vi.fn(),
+    updateAdminTestCase: vi.fn(),
+    deleteAdminTestCase: vi.fn()
   }
 }));
 
@@ -236,5 +240,275 @@ describe('Phase 13: Full Admin Dashboard Workflows', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Audit & Activity Logs/i }));
     expect(await screen.findByText('UPDATE_USER_ROLE')).toBeInTheDocument();
     expect(screen.getByText('alex_dev')).toBeInTheDocument();
+  });
+});
+
+describe('Phase 14: Problem Authoring, Test Case Management, Publishing & Deletion', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authService.verifyAdminAccess.mockResolvedValue(true);
+    adminService.getOverview.mockResolvedValue(MOCK_OVERVIEW);
+    problemService.getAdminProblems.mockResolvedValue(MOCK_PROBLEMS);
+  });
+
+  it('creates a problem with input/output formats, execution limits, and previews sample test cases', async () => {
+    problemService.createProblem.mockResolvedValueOnce({
+      _id: 'p-new',
+      title: 'Binary Matrix Search',
+      slug: 'binary-matrix-search',
+      difficulty: 'Medium',
+      topics: ['Binary Search'],
+      publicationStatus: 'draft',
+      timeLimitMs: 3500,
+      memoryLimitMb: 256,
+      inputFormat: '2D matrix and integer target',
+      outputFormat: 'Boolean true or false'
+    });
+
+    renderAdmin();
+    await screen.findByText('Two Sum');
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Problem/i }));
+    expect(screen.getByRole('heading', { name: /Create New Problem/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Title \*/i), {
+      target: { value: 'Binary Matrix Search' }
+    });
+    fireEvent.change(screen.getByLabelText(/Time Limit \(ms\) \*/i), {
+      target: { value: '3500' }
+    });
+    fireEvent.change(screen.getByLabelText(/Memory Limit \(MB\) \*/i), {
+      target: { value: '256' }
+    });
+    fireEvent.change(screen.getByLabelText(/Problem Statement \/ Description \*/i), {
+      target: { value: 'Determine if target exists in sorted matrix.' }
+    });
+    fireEvent.change(screen.getByLabelText(/^Input Format$/i), {
+      target: { value: '2D matrix and integer target' }
+    });
+    fireEvent.change(screen.getByLabelText(/^Output Format$/i), {
+      target: { value: 'Boolean true or false' }
+    });
+    fireEvent.change(screen.getByLabelText(/Publication Status \*/i), {
+      target: { value: 'draft' }
+    });
+
+    // Preview sample cases inside editor without exposing hidden case values
+    fireEvent.click(screen.getByRole('button', { name: /Preview Sample Cases/i }));
+    const previewPanel = screen.getByLabelText('Sample test cases preview');
+    expect(previewPanel).toHaveTextContent('Showing 1 sample test case(s)');
+    expect(previewPanel).toHaveTextContent('[2,7,11,15]');
+    expect(previewPanel).not.toHaveTextContent('[-1,-2,-3,-4]');
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Problem/i }));
+
+    await waitFor(() => {
+      expect(problemService.createProblem).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Binary Matrix Search',
+          slug: 'binary-matrix-search',
+          publicationStatus: 'draft',
+          timeLimitMs: 3500,
+          memoryLimitMb: 256,
+          inputFormat: '2D matrix and integer target',
+          outputFormat: 'Boolean true or false'
+        })
+      );
+    });
+  });
+
+  it('opens Edit Problem modal with full test cases and saves updates', async () => {
+    problemService.getAdminProblem.mockResolvedValueOnce({
+      ...MOCK_PROBLEMS[1],
+      timeLimitMs: 2500,
+      memoryLimitMb: 128,
+      description: 'Original description',
+      inputFormat: 'Intervals array',
+      outputFormat: 'Merged intervals array',
+      constraints: ['1 <= intervals.length <= 10^4'],
+      examples: [{ input: '[[1,3],[2,6]]', output: '[[1,6]]', explanation: '' }],
+      starterCode: { javascript: 'function merge() {}', python: '', cpp: '', java: '' },
+      judgeTestCases: [{ input: '[[1,3],[2,6]]', expectedOutput: '[[1,6]]', isHidden: false }]
+    });
+    problemService.updateProblem.mockResolvedValueOnce({
+      ...MOCK_PROBLEMS[1],
+      title: 'Merge Intervals V2',
+      timeLimitMs: 4000
+    });
+
+    renderAdmin();
+    await screen.findByText('Merge Intervals');
+
+    const editBtns = screen.getAllByRole('button', { name: 'Edit problem' });
+    fireEvent.click(editBtns[1]);
+
+    expect(await screen.findByRole('heading', { name: /Edit Problem/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Title \*/i), {
+      target: { value: 'Merge Intervals V2' }
+    });
+    fireEvent.change(screen.getByLabelText(/Time Limit \(ms\) \*/i), {
+      target: { value: '4000' }
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Update Problem/i }));
+
+    await waitFor(() => {
+      expect(problemService.updateProblem).toHaveBeenCalledWith(
+        'p2',
+        expect.objectContaining({
+          title: 'Merge Intervals V2',
+          timeLimitMs: 4000,
+          inputFormat: 'Intervals array',
+          outputFormat: 'Merged intervals array'
+        })
+      );
+    });
+  });
+
+  it('manages test cases in dedicated modal: add, edit, mark sample/hidden, preview samples, and delete', async () => {
+    problemService.getAdminTestCases.mockResolvedValueOnce({
+      problemId: 'p1',
+      title: 'Two Sum',
+      slug: 'two-sum',
+      publicationStatus: 'published',
+      timeLimitMs: 2000,
+      memoryLimitMb: 128,
+      testCases: [
+        { index: 0, input: '[2,7,11,15]\n9', expectedOutput: '[0,1]', isHidden: false },
+        { index: 1, input: '[-1,-2]\n-3', expectedOutput: '[0,1]', isHidden: true }
+      ],
+      summary: { total: 2, sample: 1, hidden: 1 }
+    });
+
+    problemService.addAdminTestCase.mockResolvedValueOnce({
+      problemId: 'p1',
+      title: 'Two Sum',
+      slug: 'two-sum',
+      timeLimitMs: 2000,
+      memoryLimitMb: 128,
+      testCases: [
+        { index: 0, input: '[2,7,11,15]\n9', expectedOutput: '[0,1]', isHidden: false },
+        { index: 1, input: '[-1,-2]\n-3', expectedOutput: '[0,1]', isHidden: true },
+        { index: 2, input: '[3,3]\n6', expectedOutput: '[0,1]', isHidden: true }
+      ],
+      summary: { total: 3, sample: 1, hidden: 2 }
+    });
+
+    problemService.updateAdminTestCase.mockResolvedValueOnce({
+      problemId: 'p1',
+      title: 'Two Sum',
+      slug: 'two-sum',
+      timeLimitMs: 2000,
+      memoryLimitMb: 128,
+      testCases: [
+        { index: 0, input: '[2,7,11,15]\n9', expectedOutput: '[0,1]', isHidden: false },
+        { index: 1, input: '[-1,-2]\n-3', expectedOutput: '[0,1]', isHidden: true },
+        { index: 2, input: '[3,3,1]\n6', expectedOutput: '[0,1]', isHidden: false }
+      ],
+      summary: { total: 3, sample: 2, hidden: 1 }
+    });
+
+    problemService.deleteAdminTestCase.mockResolvedValueOnce({
+      problemId: 'p1',
+      title: 'Two Sum',
+      slug: 'two-sum',
+      timeLimitMs: 2000,
+      memoryLimitMb: 128,
+      testCases: [
+        { index: 0, input: '[2,7,11,15]\n9', expectedOutput: '[0,1]', isHidden: false },
+        { index: 1, input: '[-1,-2]\n-3', expectedOutput: '[0,1]', isHidden: true }
+      ],
+      summary: { total: 2, sample: 1, hidden: 1 }
+    });
+
+    renderAdmin();
+    await screen.findByText('Two Sum');
+
+    const manageBtns = screen.getAllByRole('button', { name: 'Manage test cases' });
+    fireEvent.click(manageBtns[0]);
+
+    expect(await screen.findByText(/Test Case Manager — Two Sum/i)).toBeInTheDocument();
+
+    // Validation blocks empty test case submission
+    fireEvent.click(screen.getByRole('button', { name: /Add Test Case/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Input is required/i);
+
+    // Add a valid hidden test case
+    fireEvent.change(screen.getByLabelText(/Standard Input \*/i), {
+      target: { value: '[3,3]\n6' }
+    });
+    fireEvent.change(screen.getByLabelText(/Expected Output \*/i), {
+      target: { value: '[0,1]' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Add Test Case/i }));
+
+    await waitFor(() => {
+      expect(problemService.addAdminTestCase).toHaveBeenCalledWith('p1', {
+        input: '[3,3]\n6',
+        expectedOutput: '[0,1]',
+        isHidden: true
+      });
+    });
+
+    // Edit newly added test case #3 and uncheck hidden (mark Sample)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit test case 3' }));
+    fireEvent.change(screen.getByLabelText('Edit input for test case 3'), {
+      target: { value: '[3,3,1]\n6' }
+    });
+    const hiddenCheckbox = screen.getByLabelText(/Hidden from users/i);
+    fireEvent.click(hiddenCheckbox);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() => {
+      expect(problemService.updateAdminTestCase).toHaveBeenCalledWith('p1', 2, {
+        input: '[3,3,1]\n6',
+        expectedOutput: '[0,1]',
+        isHidden: false
+      });
+    });
+
+    // Switch to Preview Sample mode — hidden case must be excluded
+    fireEvent.click(screen.getByRole('button', { name: /Preview Sample \(2\)/i }));
+    const samplePreview = screen.getByLabelText('Sample test cases preview');
+    expect(samplePreview).toHaveTextContent('[2,7,11,15]');
+    expect(samplePreview).toHaveTextContent('[3,3,1]');
+    expect(samplePreview).not.toHaveTextContent('[-1,-2]');
+
+    // Switch back and delete test case #3
+    fireEvent.click(screen.getByRole('button', { name: /Manage All/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete test case 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+
+    await waitFor(() => {
+      expect(problemService.deleteAdminTestCase).toHaveBeenCalledWith('p1', 2);
+    });
+  });
+
+  it('publishes a draft problem and deletes a problem cleanly', async () => {
+    problemService.togglePublication.mockResolvedValueOnce({
+      ...MOCK_PROBLEMS[1],
+      publicationStatus: 'published'
+    });
+    problemService.deleteProblem.mockResolvedValueOnce({ deleted: true, id: 'p2' });
+
+    renderAdmin();
+    await screen.findByText('Merge Intervals');
+
+    // Publish the draft problem (index 1 -> Publish)
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      expect(problemService.togglePublication).toHaveBeenCalledWith('p2', 'published');
+    });
+
+    // Delete the 0-submission problem via confirmation modal
+    const deleteBtns = screen.getAllByRole('button', { name: 'Delete problem' });
+    fireEvent.click(deleteBtns[1]);
+    expect(screen.getByText('Confirm Problem Deletion')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Problem' }));
+    await waitFor(() => {
+      expect(problemService.deleteProblem).toHaveBeenCalledWith('p2', false);
+    });
   });
 });

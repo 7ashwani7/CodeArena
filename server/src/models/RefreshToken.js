@@ -45,4 +45,5 @@ const refreshTokenSchema = new mongoose.Schema(
 // TTL index to automatically prune expired sessions from database
 refreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export const RefreshToken = mongoose.model('RefreshToken', refreshTokenSchema);
+export const RefreshToken =
+  mongoose.models.RefreshToken || mongoose.model('RefreshToken', refreshTokenSchema);

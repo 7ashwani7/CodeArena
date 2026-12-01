@@ -47,7 +47,7 @@ export function errorHandler(err, req, res, _next) {
       message: `Invalid format for field '${err.path}'`,
       statusCode: 400,
       code: 'INVALID_FIELD_FORMAT',
-      details: [{ field: err.path, value: err.value }],
+      details: [{ field: err.path, ...(env.isProduction ? {} : { value: err.value }) }],
       stack: err.stack
     });
   }
@@ -59,7 +59,7 @@ export function errorHandler(err, req, res, _next) {
       message: `Duplicate value entered for ${fields.join(', ')}`,
       statusCode: 409,
       code: 'RESOURCE_CONFLICT',
-      details: [{ fields, duplicate: err.keyValue }],
+      details: [{ fields, ...(env.isProduction ? {} : { duplicate: err.keyValue }) }],
       stack: err.stack
     });
   }

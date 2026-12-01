@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useId } from 'react';
 import { X } from 'lucide-react';
 import styles from './Modal.module.css';
 
@@ -21,9 +21,12 @@ export function Modal({
   maxWidth
 }) {
   const modalRef = useRef(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (!isOpen) return;
+    const previousFocus = document.activeElement;
+    modalRef.current?.focus();
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -32,12 +35,14 @@ export function Modal({
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    // Lock scroll
     document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = '';
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus();
+      }
     };
   }, [isOpen, onClose]);
 
@@ -51,15 +56,16 @@ export function Modal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
     >
       <div
         className={styles.modal}
         ref={modalRef}
+        tabIndex={-1}
         style={maxWidth ? { maxWidth } : undefined}
       >
         <div className={styles.header}>
-          <h2 id="modal-title" className={styles.title}>
+          <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
           <button

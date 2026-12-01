@@ -29,10 +29,28 @@
   white-space: nowrap;
 }
 
-.thContent {
+.thContent,
+.sortButton {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+.sortButton {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.sortButton:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-xs);
 }
 
 .sortable {
@@ -50,7 +68,7 @@
 }
 
 .tbody {
-  divide-y: 1px solid var(--color-border);
+  background-color: transparent;
 }
 
 .row {

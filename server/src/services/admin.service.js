@@ -350,9 +350,34 @@ export async function listAdminSubmissions({
     });
   }
 
-  const [aggregated] = await Submission.aggregate([
-    { $match: initialMatch },
-    { $sort: { submittedAt: -1, createdAt: -1 } },
+  const projectStage = {
+    $project: {
+      _id: 1,
+      language: 1,
+      status: 1,
+      verdict: { $ifNull: ['$verdict', '$status'] },
+      passedTestCases: { $ifNull: ['$passedTestCases', '$testCaseCounts.passed'] },
+      totalTestCases: { $ifNull: ['$totalTestCases', '$testCaseCounts.total'] },
+      executionTimeMs: 1,
+      memoryUsageKb: 1,
+      safeErrorDetails: 1,
+      submittedAt: { $ifNull: ['$submittedAt', '$createdAt'] },
+      createdAt: 1,
+      user: {
+        _id: '$user._id',
+        username: { $ifNull: ['$user.username', 'deleted_user'] },
+        name: { $ifNull: ['$user.name', ''] }
+      },
+      problem: {
+        _id: '$problem._id',
+        title: { $ifNull: ['$problem.title', 'Deleted Problem'] },
+        slug: { $ifNull: ['$problem.slug', ''] },
+        difficulty: { $ifNull: ['$problem.difficulty', ''] }
+      }
+    }
+  };
+
+  const lookupStages = [
     {
       $lookup: {
         from: 'users',
@@ -370,44 +395,36 @@ export async function listAdminSubmissions({
         as: 'problem'
       }
     },
-    { $unwind: { path: '$problem', preserveNullAndEmptyArrays: true } },
-    ...searchStages,
-    {
-      $facet: {
-        items: [
-          { $skip: skip },
-          { $limit: limitNum },
+    { $unwind: { path: '$problem', preserveNullAndEmptyArrays: true } }
+  ];
+
+  // Performance: when no cross-collection search filter is active, slice page rows BEFORE running $lookup joins
+  const pipeline =
+    searchStages.length === 0
+      ? [
+          { $match: initialMatch },
+          { $sort: { submittedAt: -1, createdAt: -1 } },
           {
-            $project: {
-              _id: 1,
-              language: 1,
-              status: 1,
-              verdict: { $ifNull: ['$verdict', '$status'] },
-              passedTestCases: { $ifNull: ['$passedTestCases', '$testCaseCounts.passed'] },
-              totalTestCases: { $ifNull: ['$totalTestCases', '$testCaseCounts.total'] },
-              executionTimeMs: 1,
-              memoryUsageKb: 1,
-              safeErrorDetails: 1,
-              submittedAt: { $ifNull: ['$submittedAt', '$createdAt'] },
-              createdAt: 1,
-              user: {
-                _id: '$user._id',
-                username: { $ifNull: ['$user.username', 'deleted_user'] },
-                name: { $ifNull: ['$user.name', ''] }
-              },
-              problem: {
-                _id: '$problem._id',
-                title: { $ifNull: ['$problem.title', 'Deleted Problem'] },
-                slug: { $ifNull: ['$problem.slug', ''] },
-                difficulty: { $ifNull: ['$problem.difficulty', ''] }
-              }
+            $facet: {
+              items: [{ $skip: skip }, { $limit: limitNum }, ...lookupStages, projectStage],
+              totalCount: [{ $count: 'count' }]
             }
           }
-        ],
-        totalCount: [{ $count: 'count' }]
-      }
-    }
-  ]);
+        ]
+      : [
+          { $match: initialMatch },
+          { $sort: { submittedAt: -1, createdAt: -1 } },
+          ...lookupStages,
+          ...searchStages,
+          {
+            $facet: {
+              items: [{ $skip: skip }, { $limit: limitNum }, projectStage],
+              totalCount: [{ $count: 'count' }]
+            }
+          }
+        ];
+
+  const [aggregated] = await Submission.aggregate(pipeline);
 
   const submissions = aggregated?.items || [];
   const totalItems = aggregated?.totalCount?.[0]?.count || 0;

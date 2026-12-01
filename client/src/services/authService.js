@@ -1,4 +1,4 @@
-import { api, setAuthToken, setCsrfToken } from './api';
+import { api, clearLegacyAuthTokens, setCsrfToken } from './api';
 
 /**
  * Authentication API Service connecting frontend with backend auth endpoints
@@ -20,9 +20,7 @@ export const authService = {
       password,
       name
     });
-    if (response.data?.token) {
-      setAuthToken(response.data.token, true);
-    }
+    clearLegacyAuthTokens();
     if (response.data?.csrfToken) {
       setCsrfToken(response.data.csrfToken);
     }
@@ -43,9 +41,7 @@ export const authService = {
       password,
       rememberMe
     });
-    if (response.data?.token) {
-      setAuthToken(response.data.token, rememberMe);
-    }
+    clearLegacyAuthTokens();
     if (response.data?.csrfToken) {
       setCsrfToken(response.data.csrfToken);
     }
@@ -60,7 +56,7 @@ export const authService = {
     try {
       await api.post('/auth/logout', {});
     } finally {
-      setAuthToken(null);
+      clearLegacyAuthTokens();
       setCsrfToken(null);
     }
   },
@@ -70,15 +66,9 @@ export const authService = {
    * @returns {Promise<object>} Current user
    */
   async getCurrentUser() {
-    try {
-      const response = await api.get('/auth/me');
-      return response.data?.user || null;
-    } catch (err) {
-      if (err.status === 401) {
-        setAuthToken(null);
-      }
-      throw err;
-    }
+    clearLegacyAuthTokens();
+    const response = await api.get('/auth/me');
+    return response.data?.user || null;
   },
 
   /**

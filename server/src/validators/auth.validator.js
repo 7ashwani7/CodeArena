@@ -38,7 +38,7 @@ export function validateRegister(body) {
 
   if (!email) {
     errors.push({ field: 'email', message: 'Email address is required' });
-  } else if (!EMAIL_REGEX.test(email)) {
+  } else if (email.length > 254 || !EMAIL_REGEX.test(email)) {
     errors.push({ field: 'email', message: 'Please provide a valid email address' });
   }
 
@@ -55,7 +55,9 @@ export function validateRegister(body) {
   }
 
   if (avatar) {
-    const isSafeAvatar = avatar.startsWith('https://') || avatar.startsWith('http://') || avatar.startsWith('/');
+    const isSafeRelative =
+      avatar.startsWith('/') && !avatar.startsWith('//') && !avatar.startsWith('/\\');
+    const isSafeAvatar = avatar.startsWith('https://') || avatar.startsWith('http://') || isSafeRelative;
     if (!isSafeAvatar || avatar.length > 500) {
       errors.push({ field: 'avatar', message: 'Avatar must be a valid HTTP/HTTPS URL or relative path' });
     }

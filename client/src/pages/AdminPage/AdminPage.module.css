@@ -1,5 +1,7 @@
 .container {
+  width: 100%;
   max-width: 1140px;
+  min-width: 0;
   margin: 0 auto;
   padding: 2.5rem 1.5rem 4rem;
 }
@@ -85,6 +87,8 @@
 
 /* Problem Management Section */
 .mgmtSection {
+  width: 100%;
+  min-width: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -122,6 +126,8 @@
 }
 
 .tableWrapper {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -290,8 +296,8 @@
 
 .textarea:focus {
   outline: none;
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 2px var(--accent-surface);
+  border-color: var(--color-accent-border);
+  box-shadow: 0 0 0 2px var(--color-accent-subtle);
 }
 
 .codeArea {
@@ -329,6 +335,7 @@
 /* Tabs */
 .tabsNav {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1.5rem;
   border-bottom: 1px solid var(--border-subtle);
@@ -357,7 +364,7 @@
 
 .tabBtnActive {
   color: var(--accent-text);
-  background: var(--accent-surface);
+  background: var(--color-accent-subtle);
   font-weight: 600;
 }
 
@@ -428,9 +435,9 @@
   font-weight: 600;
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-xs);
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  border: 1px solid var(--color-info-border);
 }
 
 .testCaseBadgeHidden {
@@ -438,9 +445,9 @@
   font-weight: 600;
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-xs);
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--color-warning-border);
 }
 
 .checkboxLabel {
@@ -716,4 +723,151 @@
 .paginationSummary {
   font-size: 0.75rem;
   color: var(--color-text-muted);
+}
+
+/* Phase 14 Editor & Test Case Management */
+.formErrorBanner {
+  padding: 0.6rem 0.85rem;
+  background-color: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger, #ef4444);
+  font-size: 0.8125rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.slugFieldWrap {
+  position: relative;
+}
+
+.syncSlugBtn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: transparent;
+  border: none;
+  color: var(--accent-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-xs);
+}
+
+.syncSlugBtn:hover {
+  background: var(--color-accent-subtle);
+}
+
+.samplePreviewPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.samplePreviewBanner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+  color: var(--color-info);
+  font-size: 0.8125rem;
+}
+
+.samplePreviewPre {
+  margin: 0.25rem 0 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-primary);
+}
+
+.hiddenSummaryNote {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-xs);
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-subtle);
+}
+
+.tcManagerToolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tcTextActionBtn {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tcTextActionBtn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.tcSummaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.tcSummaryBtn:hover {
+  border-color: var(--color-accent-border);
+  color: var(--accent-text);
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 1.5rem 1rem 3rem;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .formRow2 {
+    grid-template-columns: 1fr;
+  }
+
+  .codeLangTabs {
+    flex-wrap: wrap;
+    width: 100%;
+  }
 }

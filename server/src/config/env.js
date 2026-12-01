@@ -29,18 +29,26 @@ function sanitizeMongoUri(rawUri) {
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const PORT = Number.parseInt(process.env.PORT, 10) || 5000;
-const CLIENT_ORIGIN = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '');
+const RAW_ORIGINS = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const ALLOWED_ORIGINS = Object.freeze(Array.from(new Set(RAW_ORIGINS)));
+const CLIENT_ORIGIN = ALLOWED_ORIGINS[0] || 'http://localhost:5173';
 const MONGODB_URI = sanitizeMongoUri(process.env.MONGODB_URI);
-const JWT_SECRET = process.env.JWT_SECRET || (NODE_ENV === 'production' ? null : 'dev_jwt_secret_change_in_prod');
-const COOKIE_SECRET = process.env.COOKIE_SECRET || (NODE_ENV === 'production' ? null : 'dev_cookie_secret_change_in_prod');
+const DEV_JWT_FALLBACK = 'dev_jwt_secret_change_in_prod';
+const DEV_COOKIE_FALLBACK = 'dev_cookie_secret_change_in_prod';
 
-// Warn in production if essential secrets are missing
+const JWT_SECRET = process.env.JWT_SECRET || (NODE_ENV === 'production' ? null : DEV_JWT_FALLBACK);
+const COOKIE_SECRET = process.env.COOKIE_SECRET || (NODE_ENV === 'production' ? null : DEV_COOKIE_FALLBACK);
+
+// Fail fast in production if essential secrets are missing or weak
 if (NODE_ENV === 'production') {
-  if (!process.env.JWT_SECRET) {
-    throw new Error('FATAL: JWT_SECRET environment variable is required in production.');
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === DEV_JWT_FALLBACK || process.env.JWT_SECRET.length < 32) {
+    throw new Error('FATAL: A strong JWT_SECRET (>= 32 characters) environment variable is required in production.');
   }
-  if (!process.env.COOKIE_SECRET) {
-    throw new Error('FATAL: COOKIE_SECRET environment variable is required in production.');
+  if (!process.env.COOKIE_SECRET || process.env.COOKIE_SECRET === DEV_COOKIE_FALLBACK || process.env.COOKIE_SECRET.length < 32) {
+    throw new Error('FATAL: A strong COOKIE_SECRET (>= 32 characters) environment variable is required in production.');
   }
   if (!process.env.MONGODB_URI) {
     throw new Error('FATAL: MONGODB_URI environment variable is required in production.');
@@ -71,6 +79,7 @@ export const env = Object.freeze({
   NODE_ENV,
   PORT,
   CLIENT_ORIGIN,
+  ALLOWED_ORIGINS,
   MONGODB_URI,
   JWT_SECRET,
   COOKIE_SECRET,

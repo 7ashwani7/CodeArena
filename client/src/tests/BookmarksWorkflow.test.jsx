@@ -188,10 +188,12 @@ describe('Phase 12: Saved Problems & Bookmark Management', () => {
 
     renderBookmarksPage();
     expect(await screen.findByText('No Saved Problems Yet')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Browse Catalogue/i }).length).toBeGreaterThanOrEqual(2);
 
     fireEvent.change(screen.getByLabelText('Filter bookmarks by difficulty'), {
       target: { value: 'Hard' }
     });
     expect(await screen.findByText('No Bookmarks Match Filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Reset Filters/i })).toBeInTheDocument();
   });
 });

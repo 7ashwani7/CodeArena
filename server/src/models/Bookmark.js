@@ -25,4 +25,4 @@ bookmarkSchema.index({ userId: 1, problemId: 1 }, { unique: true });
 // Fast query for user bookmarks sorted by newest
 bookmarkSchema.index({ userId: 1, createdAt: -1 });
 
-export const Bookmark = mongoose.model('Bookmark', bookmarkSchema);
+export const Bookmark = mongoose.models.Bookmark || mongoose.model('Bookmark', bookmarkSchema);

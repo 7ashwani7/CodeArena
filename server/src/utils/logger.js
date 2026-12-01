@@ -9,6 +9,10 @@ const SENSITIVE_KEYS = new Set([
   'secret',
   'jwt_secret',
   'cookie_secret',
+  'judge0_api_key',
+  'x-rapidapi-key',
+  'x-auth-token',
+  'mongodb_uri',
   'authorization',
   'cookie'
 ]);

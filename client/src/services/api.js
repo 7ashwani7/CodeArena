@@ -6,39 +6,19 @@ const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '
 
 let memoryCsrfToken = null;
 
-function getLocalStorageSafe() {
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
-  if (typeof globalThis !== 'undefined' && globalThis.localStorage) return globalThis.localStorage;
+function getStorageSafe(type) {
+  if (typeof window !== 'undefined' && window[type]) return window[type];
+  if (typeof globalThis !== 'undefined' && globalThis[type]) return globalThis[type];
   return null;
 }
 
-function getSessionStorageSafe() {
-  if (typeof window !== 'undefined' && window.sessionStorage) return window.sessionStorage;
-  if (typeof globalThis !== 'undefined' && globalThis.sessionStorage) return globalThis.sessionStorage;
-  return null;
-}
-
-export function getAuthToken() {
-  const local = getLocalStorageSafe();
-  const session = getSessionStorageSafe();
-  return session?.getItem('codearena_jwt') || local?.getItem('codearena_jwt') || null;
-}
-
-export function setAuthToken(token, rememberMe = true) {
-  const local = getLocalStorageSafe();
-  const session = getSessionStorageSafe();
-  if (token) {
-    if (rememberMe !== false) {
-      local?.setItem('codearena_jwt', token);
-      session?.removeItem('codearena_jwt');
-    } else {
-      session?.setItem('codearena_jwt', token);
-      local?.removeItem('codearena_jwt');
-    }
-  } else {
-    local?.removeItem('codearena_jwt');
-    session?.removeItem('codearena_jwt');
-  }
+/**
+ * Clears any legacy client-stored bearer tokens so authentication relies exclusively
+ * on HTTP-only session cookies inaccessible to JavaScript (XSS protection).
+ */
+export function clearLegacyAuthTokens() {
+  getStorageSafe('localStorage')?.removeItem('codearena_jwt');
+  getStorageSafe('sessionStorage')?.removeItem('codearena_jwt');
 }
 
 export function setCsrfToken(token) {
@@ -75,13 +55,11 @@ export async function request(endpoint, options = {}) {
   const url = `${BASE_URL}${cleanEndpoint}`;
 
   const csrfToken = getCsrfTokenFromCookie() || memoryCsrfToken;
-  const authToken = getAuthToken();
 
   const defaultHeaders = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
     'X-Requested-With': 'XMLHttpRequest',
-    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
     ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
   };
 

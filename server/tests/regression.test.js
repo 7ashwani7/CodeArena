@@ -208,4 +208,91 @@ describe('Regression Tests: Audit Discovered Bugs & Edge Cases', () => {
       expect(res.body.data.testCaseCounts).toEqual({ passed: 2, total: 2 });
     });
   });
+
+  describe('Phase 15 Security & Performance Hardening Regressions', () => {
+    it('strips NoSQL operator keys ($ne, $gt) and blocks prototype pollution keys at ingress', async () => {
+      // Attempt NoSQL operator injection in login body
+      const sqliRes = await request(app)
+        .post('/api/auth/login')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          email: { $ne: '' },
+          password: { $gt: '' }
+        })
+        .expect(400);
+
+      expect(sqliRes.body.error.code).toBe('VALIDATION_ERROR');
+
+      // Query operator injection in problem catalog: $ne stripped & non-string search rejected with 400
+      const queryRes = await request(app)
+        .get('/api/problems?search[$ne]=two-sum')
+        .expect(400);
+      expect(queryRes.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('rejects protocol-relative // avatar URLs on profile updates and registration', async () => {
+      const regRes = await request(app)
+        .post('/api/auth/register')
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          username: 'proto_check_user',
+          email: 'proto@example.com',
+          password: 'SecurePassword123!',
+          avatar: '//evil.example.com/steal.png'
+        })
+        .expect(400);
+
+      expect(regRes.body.error.code).toBe('VALIDATION_ERROR');
+
+      const profileRes = await request(app)
+        .put('/api/users/me/profile')
+        .set('Cookie', [authCookie])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ avatarUrl: '//evil.example.com/steal.png' })
+        .expect(400);
+
+      expect(profileRes.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('enforces Helmet security headers, hides X-Powered-By, and sets Cache-Control by endpoint sensitivity', async () => {
+      const publicRes = await request(app)
+        .get('/api/problems')
+        .set('Accept-Encoding', 'gzip')
+        .expect(200);
+
+      expect(publicRes.headers['x-powered-by']).toBeUndefined();
+      expect(publicRes.headers['x-content-type-options']).toBe('nosniff');
+      expect(publicRes.headers['x-frame-options']).toBe('DENY');
+      expect(publicRes.headers['cross-origin-resource-policy']).toBe('same-origin');
+      expect(publicRes.headers['cache-control']).toBe('public, max-age=30, stale-while-revalidate=60');
+
+      const authRes = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', [authCookie])
+        .expect(200);
+
+      expect(authRes.headers['cache-control']).toBe('no-store, private');
+    });
+
+    it('rejects duplicate array query parameters with 400 validation errors instead of 500 TypeErrors', async () => {
+      const subLangRes = await request(app)
+        .get('/api/submissions/me?language=python&language=java')
+        .set('Cookie', [authCookie])
+        .expect(400);
+      expect(subLangRes.body.error.code).toBe('VALIDATION_ERROR');
+
+      const subProbRes = await request(app)
+        .get('/api/submissions/me?problemId=two-sum&problemId=lru-cache')
+        .set('Cookie', [authCookie])
+        .expect(400);
+      expect(subProbRes.body.error.code).toBe('VALIDATION_ERROR');
+
+      const missingBodyRes = await request(app)
+        .post('/api/submissions/run')
+        .set('Cookie', [authCookie])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .expect(400);
+      expect(missingBodyRes.body.error.code).toBe('INVALID_PROBLEM_ID');
+    });
+  });
 });

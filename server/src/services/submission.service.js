@@ -46,8 +46,10 @@ export const submissionService = {
   /**
    * Run code against user-supplied customInput or public sample test cases without persisting a submission.
    */
-  async runSampleTestCases({ problemId, language, sourceCode, customInput }) {
-    const problem = await this.resolveProblem(problemId);
+  async runSampleTestCases({ problemId, language, sourceCode, customInput, user = null }) {
+    const problem = await this.resolveProblem(problemId, false, {
+      allowUnpublished: user?.role === 'admin'
+    });
 
     const hasCustomInput = typeof customInput === 'string' && customInput.trim().length > 0;
 
@@ -56,7 +58,9 @@ export const submissionService = {
         sourceCode,
         language,
         stdin: customInput,
-        expectedOutput: null
+        expectedOutput: null,
+        timeLimitMs: problem.timeLimitMs,
+        memoryLimitMb: problem.memoryLimitMb
       });
 
       return {
@@ -94,7 +98,7 @@ export const submissionService = {
       }));
     } else {
       const fullProblem = await Problem.findById(problem._id).select('+judgeTestCases');
-      sampleCases = (fullProblem.judgeTestCases || []).filter((tc) => !tc.isHidden);
+      sampleCases = (fullProblem?.judgeTestCases || []).filter((tc) => !tc.isHidden);
     }
 
     if (sampleCases.length === 0) {
@@ -115,7 +119,9 @@ export const submissionService = {
         sourceCode,
         language,
         stdin: tc.input,
-        expectedOutput: tc.expectedOutput
+        expectedOutput: tc.expectedOutput,
+        timeLimitMs: problem.timeLimitMs,
+        memoryLimitMb: problem.memoryLimitMb
       });
 
       maxTimeMs = Math.max(maxTimeMs, execResult.timeMs || 0);
@@ -167,7 +173,9 @@ export const submissionService = {
    * Updates problem progress and statistics idempotently.
    */
   async submitSolution({ problemId, language, sourceCode, user }) {
-    const problem = await this.resolveProblem(problemId, true);
+    const problem = await this.resolveProblem(problemId, true, {
+      allowUnpublished: user?.role === 'admin'
+    });
 
     const testCases = problem.judgeTestCases && problem.judgeTestCases.length > 0
       ? problem.judgeTestCases
@@ -194,7 +202,9 @@ export const submissionService = {
         sourceCode,
         language,
         stdin: tc.input,
-        expectedOutput: tc.expectedOutput
+        expectedOutput: tc.expectedOutput,
+        timeLimitMs: problem.timeLimitMs,
+        memoryLimitMb: problem.memoryLimitMb
       });
 
       maxTimeMs = Math.max(maxTimeMs, execResult.timeMs || 0);
@@ -289,7 +299,10 @@ export const submissionService = {
 
     const filter = { userId };
 
-    if (problemId) {
+    if (problemId !== undefined && problemId !== '') {
+      if (typeof problemId !== 'string') {
+        throw new AppError('Invalid problemId query filter.', 400, 'VALIDATION_ERROR');
+      }
       if (mongoose.Types.ObjectId.isValid(problemId)) {
         filter.problemId = problemId;
       } else {
@@ -423,14 +436,18 @@ export const submissionService = {
 
   /**
    * Helper to resolve problem by MongoDB ID or slug with optional judgeTestCases inclusion.
+   * Draft and archived problems are hidden from non-admin code execution/submission.
    */
-  async resolveProblem(problemIdentifier, includeJudgeCases = false) {
-    let query;
-    if (mongoose.Types.ObjectId.isValid(problemIdentifier)) {
-      query = Problem.findById(problemIdentifier);
-    } else {
-      query = Problem.findOne({ slug: problemIdentifier });
+  async resolveProblem(problemIdentifier, includeJudgeCases = false, { allowUnpublished = false } = {}) {
+    const filter = mongoose.Types.ObjectId.isValid(problemIdentifier)
+      ? { _id: problemIdentifier }
+      : { slug: problemIdentifier };
+
+    if (!allowUnpublished) {
+      filter.publicationStatus = 'published';
     }
+
+    let query = Problem.findOne(filter);
 
     if (includeJudgeCases) {
       query = query.select('+judgeTestCases');

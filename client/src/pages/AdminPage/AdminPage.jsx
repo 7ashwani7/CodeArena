@@ -19,7 +19,8 @@ import {
   FileText,
   Activity,
   BarChart3,
-  Search
+  Search,
+  FlaskConical
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/authService';
@@ -28,16 +29,17 @@ import { adminService } from '../../services/adminService';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Modal } from '../../components/common/Modal/Modal';
-import { Input } from '../../components/common/Input/Input';
-import { Select } from '../../components/common/Select/Select';
 import { Pagination } from '../../components/common/Pagination/Pagination';
 import {
   AdminOverviewBar,
   AdminUsersTab,
   AdminSubmissionsTab,
   AdminActivityTab,
-  AdminAuditTab
+  AdminAuditTab,
+  AdminProblemEditorModal,
+  AdminTestCasesModal
 } from '../../components/admin';
+import { STARTER_CODE_LANGUAGES } from '../../components/admin/AdminProblemEditorModal';
 import { useToast } from '../../context/ToastContext';
 import styles from './AdminPage.module.css';
 
@@ -56,32 +58,18 @@ const COMMON_PROBLEM_TOPICS = [
 
 const PROBLEMS_PER_PAGE = 10;
 
-const DIFFICULTY_OPTIONS = [
-  { value: 'Easy', label: 'Easy' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Hard', label: 'Hard' }
-];
-
-const STATUS_OPTIONS = [
-  { value: 'published', label: 'Published' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'archived', label: 'Archived' }
-];
-
-const STARTER_CODE_LANGUAGES = [
-  { id: 'javascript', label: 'JavaScript' },
-  { id: 'python', label: 'Python 3' },
-  { id: 'cpp', label: 'C++' },
-  { id: 'java', label: 'Java' }
-];
-
 const INITIAL_FORM = {
   title: '',
   slug: '',
   difficulty: 'Easy',
   topics: 'Arrays & Hashing',
   publicationStatus: 'published',
+  timeLimitMs: 2000,
+  memoryLimitMb: 128,
   description: '',
+  inputFormat: '',
+  outputFormat: '',
+  explanation: '',
   constraints: '1 <= nums.length <= 10^4\n-10^9 <= nums[i] <= 10^9',
   examples: [
     { input: 'nums = [2,7,11,15], target = 9', output: '[0,1]', explanation: 'Because nums[0] + nums[1] == 9' }
@@ -110,6 +98,7 @@ export function AdminPage() {
   const [authError, setAuthError] = useState('');
   const [adminOverview, setAdminOverview] = useState(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState('');
   const [overviewDays, setOverviewDays] = useState(30);
 
   // Problems state + filters + pagination
@@ -126,9 +115,11 @@ export function AdminPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProblemId, setEditingProblemId] = useState(null);
   const [formData, setFormData] = useState(INITIAL_FORM);
-  const [activeCodeLang, setActiveCodeLang] = useState('javascript');
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Dedicated Test Case Manager Modal state
+  const [testCasesModalProblem, setTestCasesModalProblem] = useState(null);
 
   // Preview Modal state
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -157,11 +148,12 @@ export function AdminPage() {
   const loadAdminOverview = useCallback(async (daysWindow = 30) => {
     if (typeof adminService?.getOverview !== 'function') return;
     setOverviewLoading(true);
+    setOverviewError('');
     try {
       const data = await adminService.getOverview({ days: daysWindow });
       if (data) setAdminOverview(data);
-    } catch {
-      // Non-blocking overview fetch
+    } catch (err) {
+      setOverviewError(err?.message || 'Failed to load platform overview metrics');
     } finally {
       setOverviewLoading(false);
     }
@@ -248,108 +240,11 @@ export function AdminPage() {
     return filteredProblems.slice(start, start + PROBLEMS_PER_PAGE);
   }, [filteredProblems, safeProblemPage]);
 
-  const handleToggleFormTopic = (topicName) => {
-    const existing = formData.topics
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const hasTopic = existing.includes(topicName);
-    const nextTopics = hasTopic
-      ? existing.filter((t) => t !== topicName)
-      : [...existing, topicName];
-    setFormData((prev) => ({ ...prev, topics: nextTopics.join(', ') }));
-  };
-
-  // Form input handlers
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => {
-      const updated = { ...prev, [name]: value };
-      if (name === 'title' && !editingProblemId) {
-        const autoSlug = value
-          .toLowerCase()
-          .trim()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '');
-        updated.slug = autoSlug;
-      }
-      return updated;
-    });
-  };
-
-  const handleStarterCodeChange = (lang, value) => {
-    setFormData((prev) => ({
-      ...prev,
-      starterCode: {
-        ...prev.starterCode,
-        [lang]: value
-      }
-    }));
-  };
-
-  // Example handlers
-  const handleExampleChange = (index, field, value) => {
-    setFormData((prev) => {
-      const updatedExamples = [...prev.examples];
-      updatedExamples[index] = { ...updatedExamples[index], [field]: value };
-      return { ...prev, examples: updatedExamples };
-    });
-  };
-
-  const handleAddExample = () => {
-    setFormData((prev) => ({
-      ...prev,
-      examples: [...prev.examples, { input: '', output: '', explanation: '' }]
-    }));
-  };
-
-  const handleRemoveExample = (index) => {
-    if (formData.examples.length <= 1) {
-      toast.error('Problem must contain at least one example');
-      return;
-    }
-    setFormData((prev) => ({
-      ...prev,
-      examples: prev.examples.filter((_, i) => i !== index)
-    }));
-  };
-
-  // Test cases handlers
-  const handleTestCaseChange = (index, field, value) => {
-    setFormData((prev) => {
-      const updated = [...prev.judgeTestCases];
-      updated[index] = { ...updated[index], [field]: value };
-      return { ...prev, judgeTestCases: updated };
-    });
-  };
-
-  const handleAddTestCase = () => {
-    setFormData((prev) => ({
-      ...prev,
-      judgeTestCases: [
-        ...prev.judgeTestCases,
-        { input: '', expectedOutput: '', isHidden: true }
-      ]
-    }));
-  };
-
-  const handleRemoveTestCase = (index) => {
-    if (formData.judgeTestCases.length <= 1) {
-      toast.error('Problem must contain at least one test case');
-      return;
-    }
-    setFormData((prev) => ({
-      ...prev,
-      judgeTestCases: prev.judgeTestCases.filter((_, i) => i !== index)
-    }));
-  };
-
   // Open Create Modal
   const openCreateModal = () => {
     setEditingProblemId(null);
     setFormData(INITIAL_FORM);
     setFormError('');
-    setActiveCodeLang('javascript');
     setIsModalOpen(true);
   };
 
@@ -357,7 +252,6 @@ export function AdminPage() {
   const openEditModal = async (problem) => {
     setEditingProblemId(problem._id);
     setFormError('');
-    setActiveCodeLang('javascript');
 
     try {
       // Fetch full details including judgeTestCases
@@ -369,7 +263,12 @@ export function AdminPage() {
         difficulty: fullProblem.difficulty || 'Easy',
         topics: (fullProblem.topics || []).join(', '),
         publicationStatus: fullProblem.publicationStatus || 'published',
+        timeLimitMs: fullProblem.timeLimitMs ?? 2000,
+        memoryLimitMb: fullProblem.memoryLimitMb ?? 128,
         description: fullProblem.description || '',
+        inputFormat: fullProblem.inputFormat || '',
+        outputFormat: fullProblem.outputFormat || '',
+        explanation: fullProblem.explanation || '',
         constraints: (fullProblem.constraints || []).join('\n'),
         examples: fullProblem.examples && fullProblem.examples.length > 0
           ? fullProblem.examples
@@ -483,13 +382,28 @@ export function AdminPage() {
       setFormSubmitting(false);
       return;
     }
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(formData.slug.trim().toLowerCase())) {
-      setFormError('Slug must contain only lowercase letters, digits, and single hyphens');
+    const normalizedSlug = formData.slug.trim().toLowerCase();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalizedSlug) || normalizedSlug.length < 2) {
+      setFormError('Slug must be at least 2 characters using lowercase letters, digits, and single hyphens');
       setFormSubmitting(false);
       return;
     }
     if (!formData.description.trim()) {
       setFormError('Problem statement description is required');
+      setFormSubmitting(false);
+      return;
+    }
+
+    const parsedTimeLimit = Number(formData.timeLimitMs);
+    if (!Number.isFinite(parsedTimeLimit) || parsedTimeLimit < 250 || parsedTimeLimit > 15000) {
+      setFormError('Time limit must be between 250 and 15000 milliseconds');
+      setFormSubmitting(false);
+      return;
+    }
+
+    const parsedMemoryLimit = Number(formData.memoryLimitMb);
+    if (!Number.isFinite(parsedMemoryLimit) || parsedMemoryLimit < 16 || parsedMemoryLimit > 512) {
+      setFormError('Memory limit must be between 16 and 512 MB');
       setFormSubmitting(false);
       return;
     }
@@ -526,11 +440,16 @@ export function AdminPage() {
 
     const payload = {
       title: formData.title.trim(),
-      slug: formData.slug.trim().toLowerCase(),
+      slug: normalizedSlug,
       difficulty: formData.difficulty,
       publicationStatus: formData.publicationStatus,
+      timeLimitMs: parsedTimeLimit,
+      memoryLimitMb: parsedMemoryLimit,
       topics: topicsArray,
       description: formData.description.trim(),
+      inputFormat: (formData.inputFormat || '').trim(),
+      outputFormat: (formData.outputFormat || '').trim(),
+      explanation: (formData.explanation || '').trim(),
       constraints: constraintsArray,
       examples: validExamples,
       starterCode: formData.starterCode,
@@ -541,13 +460,33 @@ export function AdminPage() {
       if (editingProblemId) {
         const updated = await problemService.updateProblem(editingProblemId, payload);
         toast.success('Problem updated successfully');
+        const hiddenCount = validTestCases.filter((tc) => tc.isHidden !== false).length;
         setProblems((prev) =>
-          prev.map((p) => (p._id === editingProblemId ? { ...p, ...updated } : p))
+          prev.map((p) =>
+            p._id === editingProblemId
+              ? {
+                  ...p,
+                  ...updated,
+                  totalTestCases: validTestCases.length,
+                  hiddenTestCases: hiddenCount,
+                  sampleTestCases: validTestCases.length - hiddenCount
+                }
+              : p
+          )
         );
       } else {
         const created = await problemService.createProblem(payload);
         toast.success('Problem created successfully');
-        setProblems((prev) => [created, ...prev]);
+        const hiddenCount = validTestCases.filter((tc) => tc.isHidden !== false).length;
+        setProblems((prev) => [
+          {
+            ...created,
+            totalTestCases: validTestCases.length,
+            hiddenTestCases: hiddenCount,
+            sampleTestCases: validTestCases.length - hiddenCount
+          },
+          ...prev
+        ]);
       }
       setIsModalOpen(false);
       loadAdminOverview(overviewDays);
@@ -572,6 +511,32 @@ export function AdminPage() {
       </div>
 
       {/* Live Admin Overview Metrics */}
+      {overviewError && (
+        <div
+          role="alert"
+          style={{
+            padding: '0.75rem 1rem',
+            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            borderRadius: 'var(--radius-sm)',
+            color: 'var(--color-danger)',
+            fontSize: '0.875rem',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem'
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <AlertCircle size={16} />
+            {overviewError}
+          </span>
+          <Button variant="secondary" size="sm" onClick={() => loadAdminOverview(overviewDays)}>
+            Retry
+          </Button>
+        </div>
+      )}
       <AdminOverviewBar overview={adminOverview} loading={overviewLoading} />
 
       {/* Grid: Server Auth & Session Info */}
@@ -800,6 +765,7 @@ export function AdminPage() {
 
           {problemsError && (
             <div
+              role="alert"
               style={{
                 padding: '0.75rem 1rem',
                 backgroundColor: 'rgba(239, 68, 68, 0.1)',
@@ -810,11 +776,17 @@ export function AdminPage() {
                 marginBottom: '1rem',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.5rem'
+                justifyContent: 'space-between',
+                gap: '0.75rem'
               }}
             >
-              <AlertCircle size={16} />
-              <span>{problemsError}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <AlertCircle size={16} />
+                <span>{problemsError}</span>
+              </span>
+              <Button variant="secondary" size="sm" onClick={loadAdminProblems}>
+                Retry
+              </Button>
             </div>
           )}
 
@@ -825,6 +797,7 @@ export function AdminPage() {
                   <th>Problem</th>
                   <th>Difficulty</th>
                   <th>Topics</th>
+                  <th>Test Cases</th>
                   <th>Submissions</th>
                   <th>Status</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
@@ -833,13 +806,13 @@ export function AdminPage() {
               <tbody>
                 {problemsLoading && problems.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '2rem' }}>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '2rem' }}>
                       <span style={{ color: 'var(--text-muted)' }}>Loading problems...</span>
                     </td>
                   </tr>
                 ) : paginatedProblems.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '2rem' }}>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '2rem' }}>
                       <span style={{ color: 'var(--text-muted)' }}>
                         {problems.length === 0
                           ? 'No problems found. Click "Create Problem" to add the first one.'
@@ -851,6 +824,8 @@ export function AdminPage() {
                   paginatedProblems.map((prob) => {
                     const isPublished = prob.publicationStatus === 'published';
                     const isArchived = prob.publicationStatus === 'archived';
+                    const sampleCount = prob.sampleTestCases ?? 0;
+                    const hiddenCount = prob.hiddenTestCases ?? 0;
                     return (
                       <tr key={prob._id}>
                         <td>
@@ -869,6 +844,19 @@ export function AdminPage() {
                             {(prob.topics || []).slice(0, 3).join(', ') || '—'}
                             {(prob.topics?.length || 0) > 3 && ` +${prob.topics.length - 3}`}
                           </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={styles.tcSummaryBtn}
+                            onClick={() => setTestCasesModalProblem(prob)}
+                            title="Manage sample & hidden test cases"
+                          >
+                            <FlaskConical size={12} />
+                            <span>
+                              {sampleCount}S / {hiddenCount}H
+                            </span>
+                          </button>
                         </td>
                         <td>
                           <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' }}>
@@ -890,6 +878,17 @@ export function AdminPage() {
                         </td>
                         <td>
                           <div className={styles.actionsCell} style={{ justifyContent: 'flex-end' }}>
+                            {/* Manage Test Cases */}
+                            <button
+                              type="button"
+                              className={styles.iconActionBtn}
+                              onClick={() => setTestCasesModalProblem(prob)}
+                              title="Manage test cases"
+                              aria-label="Manage test cases"
+                            >
+                              <FlaskConical size={14} />
+                            </button>
+
                             {/* Preview Problem Details */}
                             <button
                               type="button"
@@ -996,319 +995,26 @@ export function AdminPage() {
       {activeTab === 'audit' && <AdminAuditTab />}
 
       {/* MODAL 1: Create or Edit Problem */}
-      <Modal
+      <AdminProblemEditorModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={editingProblemId ? 'Edit Problem' : 'Create New Problem'}
-        maxWidth="820px"
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', width: '100%' }}>
-            <Button
-              variant="outline"
-              type="button"
-              onClick={() => setIsModalOpen(false)}
-              disabled={formSubmitting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="problem-admin-form"
-              loading={formSubmitting}
-            >
-              {editingProblemId ? 'Update Problem' : 'Save Problem'}
-            </Button>
-          </div>
-        }
-      >
-        <form id="problem-admin-form" onSubmit={handleSaveProblem} className={styles.formGrid}>
-          {formError && (
-            <div
-              style={{
-                padding: '0.6rem 0.8rem',
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                borderRadius: 'var(--radius-sm)',
-                color: 'var(--color-danger)',
-                fontSize: '0.8125rem'
-              }}
-            >
-              {formError}
-            </div>
-          )}
+        editingProblemId={editingProblemId}
+        formData={formData}
+        setFormData={setFormData}
+        availableTopics={availableTopics}
+        formError={formError}
+        formSubmitting={formSubmitting}
+        onSubmit={handleSaveProblem}
+        onNotifyError={(msg) => toast.error(msg)}
+      />
 
-          <div className={styles.formRow2}>
-            <Input
-              label="Title *"
-              name="title"
-              value={formData.title}
-              onChange={handleInputChange}
-              placeholder="e.g. Binary Target Search"
-              required
-            />
-            <Input
-              label="Unique Slug *"
-              name="slug"
-              value={formData.slug}
-              onChange={handleInputChange}
-              placeholder="e.g. binary-target-search"
-              helperText="Lowercase alphanumeric with hyphens"
-              required
-            />
-          </div>
-
-          <div className={styles.formRow2}>
-            <Select
-              label="Difficulty *"
-              name="difficulty"
-              options={DIFFICULTY_OPTIONS}
-              value={formData.difficulty}
-              onChange={handleInputChange}
-            />
-            <Select
-              label="Publication Status *"
-              name="publicationStatus"
-              options={STATUS_OPTIONS}
-              value={formData.publicationStatus}
-              onChange={handleInputChange}
-            />
-          </div>
-
-          <div>
-            <Input
-              label="Topics / Categories (comma-separated)"
-              name="topics"
-              value={formData.topics}
-              onChange={handleInputChange}
-              placeholder="e.g. Binary Search, Arrays & Hashing"
-            />
-            <div className={styles.topicPicker} aria-label="Quick topic tags">
-              {availableTopics.map((topicName) => {
-                const selectedList = formData.topics
-                  .split(',')
-                  .map((t) => t.trim())
-                  .filter(Boolean);
-                const isSelected = selectedList.includes(topicName);
-                return (
-                  <button
-                    key={topicName}
-                    type="button"
-                    className={`${styles.topicChip} ${isSelected ? styles.topicChipActive : ''}`}
-                    onClick={() => handleToggleFormTopic(topicName)}
-                  >
-                    {isSelected ? `✓ ${topicName}` : `+ ${topicName}`}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={styles.formGroup}>
-            <label htmlFor="admin-problem-description" className={styles.label}>
-              Problem Statement / Description *
-            </label>
-            <textarea
-              id="admin-problem-description"
-              name="description"
-              className={styles.textarea}
-              style={{ minHeight: '110px' }}
-              value={formData.description}
-              onChange={handleInputChange}
-              placeholder="Describe the algorithm challenge, inputs, and expected return value..."
-              required
-            />
-          </div>
-
-          <div className={styles.formGroup}>
-            <label htmlFor="admin-problem-constraints" className={styles.label}>
-              Constraints (one per line)
-            </label>
-            <textarea
-              id="admin-problem-constraints"
-              name="constraints"
-              className={`${styles.textarea} ${styles.codeArea}`}
-              value={formData.constraints}
-              onChange={handleInputChange}
-              placeholder="1 <= nums.length <= 10^4&#10;-10^4 <= nums[i] <= 10^4"
-            />
-            <span className={styles.hint}>Separate each constraint by a new line.</span>
-          </div>
-
-          {/* Examples Builder */}
-          <div className={styles.formGroup}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label className={styles.label}>Public Examples (Displayed to users)</label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                icon={<Plus size={12} />}
-                onClick={handleAddExample}
-              >
-                Add Example
-              </Button>
-            </div>
-
-            {formData.examples.map((ex, idx) => (
-              <div key={idx} className={styles.examplesBox}>
-                <div className={styles.exampleHeader}>
-                  <span>Example {idx + 1}</span>
-                  {formData.examples.length > 1 && (
-                    <button
-                      type="button"
-                      className={styles.removeBtn}
-                      onClick={() => handleRemoveExample(idx)}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-                <div className={styles.formRow2}>
-                  <Input
-                    label="Input"
-                    value={ex.input}
-                    onChange={(e) => handleExampleChange(idx, 'input', e.target.value)}
-                    placeholder="nums = [-1,0,3,5,9,12], target = 9"
-                    required
-                  />
-                  <Input
-                    label="Expected Output"
-                    value={ex.output}
-                    onChange={(e) => handleExampleChange(idx, 'output', e.target.value)}
-                    placeholder="4"
-                    required
-                  />
-                </div>
-                <Input
-                  label="Explanation (optional)"
-                  value={ex.explanation}
-                  onChange={(e) => handleExampleChange(idx, 'explanation', e.target.value)}
-                  placeholder="9 exists in nums and its index is 4"
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* Starter Code Configuration */}
-          <div className={styles.formGroup}>
-            <label className={styles.label}>Starter Code Templates</label>
-            <div className={styles.codeLangTabs}>
-              {STARTER_CODE_LANGUAGES.map((lang) => (
-                <button
-                  key={lang.id}
-                  type="button"
-                  className={`${styles.codeLangBtn} ${
-                    activeCodeLang === lang.id ? styles.codeLangBtnActive : ''
-                  }`}
-                  onClick={() => setActiveCodeLang(lang.id)}
-                >
-                  {lang.label}
-                </button>
-              ))}
-            </div>
-
-            <textarea
-              name={`starter-${activeCodeLang}`}
-              className={`${styles.textarea} ${styles.codeArea}`}
-              style={{ minHeight: '120px' }}
-              value={formData.starterCode[activeCodeLang] || ''}
-              onChange={(e) => handleStarterCodeChange(activeCodeLang, e.target.value)}
-              placeholder={`Write ${activeCodeLang} starter boilerplate function or class...`}
-            />
-          </div>
-
-          {/* Judge Test Cases Configuration */}
-          <div className={styles.formGroup}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <label className={styles.label}>Judge Test Cases</label>
-                <div className={styles.hint}>
-                  Hidden test cases are strictly verified server-side and never exposed to the public API.
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                icon={<Plus size={12} />}
-                onClick={handleAddTestCase}
-              >
-                Add Test Case
-              </Button>
-            </div>
-
-            {formData.judgeTestCases.map((tc, idx) => (
-              <div key={idx} className={styles.testCaseCard}>
-                <div className={styles.testCaseHeader}>
-                  <div className={styles.testCaseNumber}>
-                    <span>Test Case #{idx + 1}</span>
-                    <span
-                      className={
-                        tc.isHidden
-                          ? styles.testCaseBadgeHidden
-                          : styles.testCaseBadgeSample
-                      }
-                    >
-                      {tc.isHidden ? 'Hidden (Judge Only)' : 'Sample (Public)'}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <label className={styles.checkboxLabel}>
-                      <input
-                        type="checkbox"
-                        checked={tc.isHidden}
-                        onChange={(e) => handleTestCaseChange(idx, 'isHidden', e.target.checked)}
-                      />
-                      Hidden from users
-                    </label>
-
-                    {formData.judgeTestCases.length > 1 && (
-                      <button
-                        type="button"
-                        className={styles.removeBtn}
-                        onClick={() => handleRemoveTestCase(idx)}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className={styles.formRow2}>
-                  <div>
-                    <span className={styles.hint} style={{ display: 'block', marginBottom: '0.2rem' }}>
-                      Input (standard input format)
-                    </span>
-                    <textarea
-                      className={`${styles.textarea} ${styles.codeArea}`}
-                      style={{ minHeight: '60px' }}
-                      value={tc.input}
-                      onChange={(e) => handleTestCaseChange(idx, 'input', e.target.value)}
-                      placeholder="e.g. [-1,0,3,5,9,12]\n9"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <span className={styles.hint} style={{ display: 'block', marginBottom: '0.2rem' }}>
-                      Expected Output
-                    </span>
-                    <textarea
-                      className={`${styles.textarea} ${styles.codeArea}`}
-                      style={{ minHeight: '60px' }}
-                      value={tc.expectedOutput}
-                      onChange={(e) => handleTestCaseChange(idx, 'expectedOutput', e.target.value)}
-                      placeholder="e.g. 4"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </form>
-      </Modal>
+      {/* MODAL 1B: Dedicated Test Case Manager */}
+      <AdminTestCasesModal
+        isOpen={Boolean(testCasesModalProblem)}
+        onClose={() => setTestCasesModalProblem(null)}
+        problem={testCasesModalProblem}
+        onTestCasesUpdated={loadAdminProblems}
+      />
 
       {/* MODAL 2: Public Preview Modal */}
       <Modal
@@ -1339,7 +1045,7 @@ export function AdminPage() {
                 <Badge variant={previewData.difficulty.toLowerCase()}>{previewData.difficulty}</Badge>
               </div>
 
-              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
                 {(previewData.topics || []).map((t, i) => (
                   <span
                     key={i}
@@ -1354,6 +1060,9 @@ export function AdminPage() {
                     {t}
                   </span>
                 ))}
+                <span className={styles.hint} style={{ marginLeft: 'auto' }}>
+                  Limits: {previewData.timeLimitMs ?? 2000} ms / {previewData.memoryLimitMb ?? 128} MB
+                </span>
               </div>
             </div>
 
@@ -1361,6 +1070,23 @@ export function AdminPage() {
               <div className={styles.previewSectionTitle}>Description</div>
               <div className={styles.previewDescription}>{previewData.description}</div>
             </div>
+
+            {(previewData.inputFormat || previewData.outputFormat) && (
+              <div className={styles.formRow2}>
+                {previewData.inputFormat && (
+                  <div className={styles.previewSection}>
+                    <div className={styles.previewSectionTitle}>Input Format</div>
+                    <div className={styles.previewDescription}>{previewData.inputFormat}</div>
+                  </div>
+                )}
+                {previewData.outputFormat && (
+                  <div className={styles.previewSection}>
+                    <div className={styles.previewSectionTitle}>Output Format</div>
+                    <div className={styles.previewDescription}>{previewData.outputFormat}</div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {previewData.constraints && previewData.constraints.length > 0 && (
               <div className={styles.previewSection}>
@@ -1425,7 +1151,7 @@ export function AdminPage() {
       {/* MODAL 3: Destructive Delete Confirmation Modal */}
       <Modal
         isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
+        onClose={() => !deleteSubmitting && setIsDeleteModalOpen(false)}
         title="Confirm Problem Deletion"
         maxWidth="520px"
         footer={

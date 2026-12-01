@@ -201,15 +201,15 @@ export function ProfilePage({ publicMode = false }) {
     try {
       const response = isPublicView
         ? await userService.getPublicSubmissions(targetUsername, {
-            type: 'accepted',
-            page: acceptedPage,
-            limit: 10
-          })
+          type: 'accepted',
+          page: acceptedPage,
+          limit: 10
+        })
         : await submissionService.getMySubmissions({
-            status: 'Accepted',
-            page: acceptedPage,
-            limit: 10
-          });
+          status: 'Accepted',
+          page: acceptedPage,
+          limit: 10
+        });
       if (response && Array.isArray(response.submissions)) {
         setAcceptedSubmissions(response.submissions);
         setAcceptedMeta(
@@ -328,7 +328,7 @@ export function ProfilePage({ publicMode = false }) {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     const trimmedAvatar = avatarUrl.trim();
-    if (trimmedAvatar && !/^(https?:\/\/|\/)/i.test(trimmedAvatar)) {
+    if (trimmedAvatar && !/^(https?:\/\/|\/(?![/\\]))/i.test(trimmedAvatar)) {
       toast.error('Avatar URL must start with https://, http://, or /.');
       return;
     }
@@ -681,12 +681,18 @@ export function ProfilePage({ publicMode = false }) {
                         <TableCell>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                             <CheckCircle2 size={15} color="var(--color-easy)" />
-                            <Link
-                              to={`/problems/${prob.slug || ''}`}
-                              className={styles.problemTitleLink}
-                            >
-                              {prob.title || 'Algorithmic Problem'}
-                            </Link>
+                            {prob.slug ? (
+                              <Link
+                                to={`/problems/${prob.slug}`}
+                                className={styles.problemTitleLink}
+                              >
+                                {prob.title || 'Algorithmic Problem'}
+                              </Link>
+                            ) : (
+                              <span className={styles.problemTitleLink}>
+                                {prob.title || 'Unavailable Problem'}
+                              </span>
+                            )}
                             {prob.difficulty && (
                               <Badge variant={prob.difficulty.toLowerCase()}>{prob.difficulty}</Badge>
                             )}
@@ -810,12 +816,18 @@ export function ProfilePage({ publicMode = false }) {
                       return (
                         <TableRow key={sub._id || sub.id}>
                           <TableCell>
-                            <Link
-                              to={`/problems/${prob.slug || ''}`}
-                              className={styles.problemTitleLink}
-                            >
-                              {prob.title || 'Algorithmic Problem'}
-                            </Link>
+                            {prob.slug ? (
+                              <Link
+                                to={`/problems/${prob.slug}`}
+                                className={styles.problemTitleLink}
+                              >
+                                {prob.title || 'Algorithmic Problem'}
+                              </Link>
+                            ) : (
+                              <span className={styles.problemTitleLink}>
+                                {prob.title || 'Unavailable Problem'}
+                              </span>
+                            )}
                           </TableCell>
                           <TableCell>
                             <VerdictBadge status={verdict} />
@@ -863,7 +875,7 @@ export function ProfilePage({ publicMode = false }) {
       {!isPublicView && (
         <Modal
           isOpen={isEditModalOpen}
-          onClose={() => setIsEditModalOpen(false)}
+          onClose={() => !saving && setIsEditModalOpen(false)}
           title="Edit Profile Information"
           footer={
             <>

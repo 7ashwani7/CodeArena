@@ -8,7 +8,11 @@ import {
   adminCreateProblem,
   adminUpdateProblem,
   adminTogglePublication,
-  adminDeleteProblem
+  adminDeleteProblem,
+  adminGetTestCases,
+  adminAddTestCase,
+  adminUpdateTestCase,
+  adminDeleteTestCase
 } from '../controllers/problem.controller.js';
 import { validate } from '../middleware/validate.js';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
@@ -19,7 +23,9 @@ import {
   validatePublicationToggle,
   validateDeleteProblem,
   validateAdminAuditQuery,
-  validateAdminProblemsQuery
+  validateAdminProblemsQuery,
+  validateTestCasePayload,
+  validateTestCaseIndexParam
 } from '../validators/problem.validator.js';
 
 const router = Router();
@@ -49,6 +55,53 @@ router.get('/admin/all', requireAuth, requireRole('admin'), validate(validateAdm
  * @access  Admin Only
  */
 router.get('/admin/audit-logs', requireAuth, requireRole('admin'), validate(validateAdminAuditQuery), adminListAuditLogs);
+
+/**
+ * @route   GET /api/problems/admin/:id/test-cases
+ * @desc    Retrieve sample & hidden judge test cases for admin test case management
+ * @access  Admin Only
+ */
+router.get('/admin/:id/test-cases', requireAuth, requireRole('admin'), adminGetTestCases);
+
+/**
+ * @route   POST /api/problems/admin/:id/test-cases
+ * @desc    Add a test case to an existing problem
+ * @access  Admin Only
+ */
+router.post(
+  '/admin/:id/test-cases',
+  requireAuth,
+  requireRole('admin'),
+  validate(validateTestCasePayload),
+  adminAddTestCase
+);
+
+/**
+ * @route   PUT /api/problems/admin/:id/test-cases/:index
+ * @desc    Update an existing test case (input, expectedOutput, isHidden)
+ * @access  Admin Only
+ */
+router.put(
+  '/admin/:id/test-cases/:index',
+  requireAuth,
+  requireRole('admin'),
+  validate(validateTestCaseIndexParam),
+  validate(validateTestCasePayload),
+  adminUpdateTestCase
+);
+
+/**
+ * @route   DELETE /api/problems/admin/:id/test-cases/:index
+ * @desc    Delete a test case from a problem
+ * @access  Admin Only
+ */
+router.delete(
+  '/admin/:id/test-cases/:index',
+  requireAuth,
+  requireRole('admin'),
+  validate(validateTestCaseIndexParam),
+  adminDeleteTestCase
+);
 
 /**
  * @route   GET /api/problems/admin/:id

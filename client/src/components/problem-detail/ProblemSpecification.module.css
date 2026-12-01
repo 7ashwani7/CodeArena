@@ -127,6 +127,29 @@
   gap: var(--space-1-5);
 }
 
+.limitsBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: 0.55rem 0.75rem;
+  background-color: var(--color-surface-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.limitItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.limitItem strong {
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+}
+
 .explanationToggle {
   width: 100%;
   display: flex;

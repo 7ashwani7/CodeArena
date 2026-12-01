@@ -385,6 +385,20 @@ describe('Design System Components Suite', () => {
       expect(handleAction).toHaveBeenCalledTimes(1);
     });
 
+    it('renders custom action JSX in EmptyState when provided', () => {
+      const handleCustom = vi.fn();
+      render(
+        <EmptyState
+          title="Filtered empty"
+          description="Try clearing filters."
+          action={<Button onClick={handleCustom}>Reset Filters</Button>}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /reset filters/i }));
+      expect(handleCustom).toHaveBeenCalledTimes(1);
+    });
+
     it('renders Skeleton without crashing', () => {
       const { container } = render(<Skeleton width={120} height={24} />);
       expect(container.firstChild).toBeInTheDocument();

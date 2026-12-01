@@ -44,13 +44,23 @@ async function ensureDevDatabaseSeeded() {
  */
 export async function connectDB() {
   const options = {
-    serverSelectionTimeoutMS: 5000, // Timeout after 5 seconds instead of hanging
+    serverSelectionTimeoutMS: 10000, // Accommodate cloud Atlas cold starts cleanly
+    maxPoolSize: 10,
     autoIndex: env.isDevelopment
   };
 
   try {
     const conn = await mongoose.connect(env.MONGODB_URI, options);
     console.log(`[Database] MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`);
+    if (env.isProduction) {
+      Promise.all(
+        Object.values(mongoose.models).map((model) =>
+          model.createIndexes().catch((idxErr) => {
+            console.warn(`[Database] Index check warning (${model.modelName}): ${idxErr.message}`);
+          })
+        )
+      ).catch(() => {});
+    }
     return conn;
   } catch (error) {
     console.error(`[Database] MongoDB Connection Error: ${error.message}`);

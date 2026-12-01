@@ -64,9 +64,13 @@ export function BookmarkedPreviewCard({
                   ) : (
                     <Clock size={14} className={styles.pendingIcon} title="Unsolved" />
                   )}
-                  <Link to={`/problems/${prob.slug}`} className={styles.problemLink}>
-                    {prob.title}
-                  </Link>
+                  {prob.slug ? (
+                    <Link to={`/problems/${prob.slug}`} className={styles.problemLink}>
+                      {prob.title}
+                    </Link>
+                  ) : (
+                    <span className={styles.problemLink}>{prob.title || 'Unavailable Problem'}</span>
+                  )}
                 </div>
                 <Badge variant={(prob.difficulty || 'Easy').toLowerCase()}>
                   {prob.difficulty}

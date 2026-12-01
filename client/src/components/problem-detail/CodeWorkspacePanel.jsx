@@ -162,34 +162,40 @@ export function CodeWorkspacePanel({
           )}
 
           {drawerTab === 'testcase' && (
-            <div>
-              <div className={styles.testcaseTabs}>
-                {sampleTestCases.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className={`${styles.testcaseTabBtn} ${activeSampleCase === i ? styles.testcaseTabBtnActive : ''}`}
-                    onClick={() => onActiveSampleCaseChange(i)}
-                  >
-                    Case {i + 1}
-                  </button>
-                ))}
+            sampleTestCases.length === 0 ? (
+              <div className={styles.emptyDrawerText}>
+                No sample test cases configured for this problem. Use Custom Input or Submit directly.
               </div>
-
+            ) : (
               <div>
-                <div className={styles.fieldLabel}>Input:</div>
-                <div className={styles.codeBox}>
-                  {sampleTestCases[activeSampleCase]?.input || ''}
+                <div className={styles.testcaseTabs}>
+                  {sampleTestCases.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`${styles.testcaseTabBtn} ${activeSampleCase === i ? styles.testcaseTabBtnActive : ''}`}
+                      onClick={() => onActiveSampleCaseChange(i)}
+                    >
+                      Case {i + 1}
+                    </button>
+                  ))}
                 </div>
 
-                <div className={`${styles.fieldLabel} ${styles.fieldLabelSpaced}`}>
-                  Expected Output:
-                </div>
-                <div className={styles.codeBox}>
-                  {sampleTestCases[activeSampleCase]?.expectedOutput || ''}
+                <div>
+                  <div className={styles.fieldLabel}>Input:</div>
+                  <div className={styles.codeBox}>
+                    {sampleTestCases[activeSampleCase]?.input || ''}
+                  </div>
+
+                  <div className={`${styles.fieldLabel} ${styles.fieldLabelSpaced}`}>
+                    Expected Output:
+                  </div>
+                  <div className={styles.codeBox}>
+                    {sampleTestCases[activeSampleCase]?.expectedOutput || ''}
+                  </div>
                 </div>
               </div>
-            </div>
+            )
           )}
 
           {drawerTab === 'customInput' && (
@@ -215,34 +221,28 @@ export function CodeWorkspacePanel({
                   Click &quot;Run Code&quot; to test your solution against visible test cases.
                 </div>
               ) : (
-                <div className={styles.resultCard}>
-                  <div className={styles.verdictHeader}>
-                    <div
-                      className={`${styles.verdictStatus} ${
-                        runResult.status === 'Accepted'
-                          ? styles.statusAccepted
-                          : styles.statusFailed
-                      }`}
-                    >
-                      {runResult.status === 'Accepted' ? (
-                        <CheckCircle2 size={18} />
-                      ) : (
-                        <XCircle size={18} />
-                      )}
-                      <span>{runResult.status}</span>
-                    </div>
+                (() => {
+                  const { className: runVerdictClass, Icon: RunVerdictIcon } =
+                    getVerdictPresentation(runResult.status);
+                  return (
+                    <div className={styles.resultCard}>
+                      <div className={styles.verdictHeader}>
+                        <div className={`${styles.verdictStatus} ${runVerdictClass}`}>
+                          <RunVerdictIcon size={18} />
+                          <span>{runResult.status}</span>
+                        </div>
 
-                    <div className={styles.metricChips}>
-                      <span className={styles.metricChip}>
-                        <Clock size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                        {runResult.executionTimeMs} ms
-                      </span>
-                      <span className={styles.metricChip}>
-                        <Cpu size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                        {Math.round((runResult.memoryUsageKb || 0) / 1024)} MB
-                      </span>
-                    </div>
-                  </div>
+                        <div className={styles.metricChips}>
+                          <span className={styles.metricChip}>
+                            <Clock size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                            {formatExecutionTime(runResult.executionTimeMs)}
+                          </span>
+                          <span className={styles.metricChip}>
+                            <Cpu size={12} style={{ display: 'inline', marginRight: '4px' }} />
+                            {formatMemory(runResult.memoryUsageKb)}
+                          </span>
+                        </div>
+                      </div>
 
                   {runResult.compileOutput && (
                     <div>
@@ -313,6 +313,8 @@ export function CodeWorkspacePanel({
                     </div>
                   ) : null}
                 </div>
+                  );
+                })()
               )}
             </div>
           )}

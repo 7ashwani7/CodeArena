@@ -3,7 +3,9 @@ import { validateRegister, validateLogin } from '../src/validators/auth.validato
 import {
   validateProblemQuery,
   validateProblemSlug,
-  validateProblemPayload
+  validateProblemPayload,
+  validateTestCasePayload,
+  validateTestCaseIndexParam
 } from '../src/validators/problem.validator.js';
 import { validateSubmissionHistoryQuery } from '../src/validators/submission.validator.js';
 import {
@@ -119,6 +121,67 @@ describe('Unit Tests: Request Validators', () => {
         const failed = validateProblemPayload({ body: invalidProblem });
         expect(failed.isValid).toBe(false);
         expect(failed.errors.length).toBeGreaterThan(0);
+      });
+
+      it('validates Phase 14 execution limits, reserved slugs, starterCode types, and test cases', () => {
+        const valid = validateProblemPayload({
+          body: {
+            title: 'Range Query Sum',
+            slug: 'range-query-sum',
+            difficulty: 'Medium',
+            description: 'Compute sum between indices l and r.',
+            timeLimitMs: 3500,
+            memoryLimitMb: 256,
+            starterCode: {
+              javascript: 'function solve() {}',
+              python: 'def solve(): pass'
+            },
+            judgeTestCases: [{ input: '1 2', expectedOutput: '3', isHidden: true }]
+          }
+        });
+        expect(valid.isValid).toBe(true);
+
+        const badLimits = validateProblemPayload({
+          body: {
+            title: 'Bad Limits',
+            slug: 'admin',
+            difficulty: 'Easy',
+            description: 'Valid description',
+            timeLimitMs: 50,
+            memoryLimitMb: 2048,
+            starterCode: { rust: 'fn main() {}' },
+            judgeTestCases: [{ input: '   ', expectedOutput: '', isHidden: 'yes' }]
+          }
+        });
+        expect(badLimits.isValid).toBe(false);
+        const fields = badLimits.errors.map((e) => e.field);
+        expect(fields).toContain('slug');
+        expect(fields).toContain('timeLimitMs');
+        expect(fields).toContain('memoryLimitMb');
+        expect(fields).toContain('starterCode.rust');
+        expect(fields).toContain('judgeTestCases[0].input');
+        expect(fields).toContain('judgeTestCases[0].expectedOutput');
+        expect(fields).toContain('judgeTestCases[0].isHidden');
+      });
+    });
+
+    describe('validateTestCasePayload & validateTestCaseIndexParam', () => {
+      it('validates individual test case fields and zero-based indices', () => {
+        expect(
+          validateTestCasePayload({
+            body: { input: '5\n1 2 3 4 5', expectedOutput: '15', isHidden: false }
+          }).isValid
+        ).toBe(true);
+
+        const invalidTc = validateTestCasePayload({
+          body: { input: '', expectedOutput: '   ', isHidden: 'false' }
+        });
+        expect(invalidTc.isValid).toBe(false);
+        expect(invalidTc.errors.map((e) => e.field)).toEqual(['input', 'expectedOutput', 'isHidden']);
+
+        expect(validateTestCaseIndexParam({ params: { index: '0' } }).isValid).toBe(true);
+        expect(validateTestCaseIndexParam({ params: { index: '-1' } }).isValid).toBe(false);
+        expect(validateTestCaseIndexParam({ params: { index: 'abc' } }).isValid).toBe(false);
       });
     });
   });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ChevronRight, BookOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, BookOpen, Clock, HardDrive } from 'lucide-react';
 import { Badge } from '../common/Badge/Badge';
 import { RelatedProblemsSection } from './RelatedProblemsSection';
 import styles from './ProblemSpecification.module.css';
@@ -99,6 +99,22 @@ export function ProblemSpecification({ problem }) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {/* Execution Limits */}
+      {(problem.timeLimitMs != null || problem.memoryLimitMb != null) && (
+        <section className={styles.limitsBar} aria-label="Execution limits">
+          <span className={styles.limitItem}>
+            <Clock size={13} />
+            <span>Time Limit:</span>
+            <strong>{problem.timeLimitMs ?? 2000} ms</strong>
+          </span>
+          <span className={styles.limitItem}>
+            <HardDrive size={13} />
+            <span>Memory Limit:</span>
+            <strong>{problem.memoryLimitMb ?? 128} MB</strong>
+          </span>
         </section>
       )}
 

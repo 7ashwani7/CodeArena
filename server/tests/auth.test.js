@@ -43,6 +43,7 @@ describe('Authentication & Authorization Suite', () => {
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.data.user).toBeDefined();
+      expect(res.body.data.token).toBeUndefined();
       expect(res.body.data.user.email).toBe('ada@example.com');
       expect(res.body.data.user.username).toBe('adalovelace');
       expect(res.body.data.user.role).toBe('user');
@@ -421,6 +422,24 @@ describe('Authentication & Authorization Suite', () => {
         .post('/api/auth/logout')
         .set('Cookie', cookies)
         .set('X-CSRF-Token', 'invalid_forged_csrf_token');
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('CSRF_TOKEN_MISMATCH');
+    });
+
+    it('rejects forged X-CSRF-Token even when X-Requested-With header is also sent', async () => {
+      const regRes = await request(app)
+        .post('/api/auth/register')
+        .send(testUser)
+        .set('X-Requested-With', 'XMLHttpRequest');
+
+      const cookies = regRes.headers['set-cookie'];
+
+      const res = await request(app)
+        .post('/api/auth/logout')
+        .set('Cookie', cookies)
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .set('X-CSRF-Token', 'forged_csrf_value_should_fail');
 
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('CSRF_TOKEN_MISMATCH');

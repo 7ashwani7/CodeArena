@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     rootDir: server
-    buildCommand: npm install
+    buildCommand: npm ci || npm install
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -14,16 +14,16 @@ services:
       - key: PORT
         value: 10000
       - key: CLIENT_ORIGIN
-        sync: false # User sets to https://<your-codearena>.vercel.app
+        sync: false # Set to primary frontend origin (or comma-separated origins, e.g. https://codearena.vercel.app)
       - key: MONGODB_URI
-        sync: false # User sets to mongodb+srv://<user>:<password>@<cluster>.mongodb.net/codearena
+        sync: false # Set to mongodb+srv://<user>:<password>@<cluster>.mongodb.net/codearena?retryWrites=true&w=majority
       - key: JWT_SECRET
-        generateValue: true
+        generateValue: true # >= 32 characters cryptographically random secret
       - key: COOKIE_SECRET
-        generateValue: true
+        generateValue: true # >= 32 characters cryptographically random secret
       - key: JUDGE0_API_URL
-        sync: false # e.g. https://judge0-ce.p.rapidapi.com or self-hosted URL
+        sync: false # e.g. https://ce.judge0.com, https://judge0-ce.p.rapidapi.com, or self-hosted Judge0 CE URL
       - key: JUDGE0_API_KEY
-        sync: false # RapidAPI Key or Self-hosted Auth Token
+        sync: false # Server-side only credential (RapidAPI key or X-Auth-Token)
       - key: JUDGE0_API_HOST
-        sync: false # Optional, judge0-ce.p.rapidapi.com if using RapidAPI
+        sync: false # Set to judge0-ce.p.rapidapi.com if using RapidAPI

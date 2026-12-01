@@ -9,6 +9,7 @@ import { LoginPage } from '../pages/LoginPage/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage/RegisterPage';
 import { ProtectedRoute } from '../components/common/ProtectedRoute/ProtectedRoute';
 import { AdminRoute } from '../components/common/AdminRoute/AdminRoute';
+import { UserAvatar } from '../components/common/Avatar/UserAvatar';
 import { Navbar } from '../components/common/Navbar/Navbar';
 import { authService } from '../services/authService';
 import { ApiError } from '../services/api';
@@ -270,6 +271,22 @@ describe('Phase 04: End-to-End Frontend Authentication Flows', () => {
       });
 
       expect(screen.getByText('Protected Dashboard Content')).toBeInTheDocument();
+    });
+
+    it('sanitizes unsafe avatar URLs (javascript:, //protocol-relative) in UserAvatar to prevent XSS', () => {
+      const { container, rerender } = render(
+        <UserAvatar src="javascript:alert(1)" name="Alice" username="alice" />
+      );
+      expect(container.querySelector('img')).toBeNull();
+      expect(screen.getByText('A')).toBeInTheDocument();
+
+      rerender(<UserAvatar src="//evil.example.com/a.png" name="Alice" username="alice" />);
+      expect(container.querySelector('img')).toBeNull();
+
+      rerender(<UserAvatar src="https://example.com/avatar.png" name="Alice" username="alice" />);
+      const img = container.querySelector('img');
+      expect(img).not.toBeNull();
+      expect(img.getAttribute('src')).toBe('https://example.com/avatar.png');
     });
   });
 });

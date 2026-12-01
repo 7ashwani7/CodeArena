@@ -737,6 +737,222 @@ describe('Problems API Foundation', () => {
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
     });
   });
+
+  describe('Phase 14: Problem & Test Case Management, Limits, Draft Protection & Admin CRUD', () => {
+    let adminToken;
+    let regularToken;
+
+    beforeAll(async () => {
+      const adminUser = await User.findOne({ email: 'prob_admin@example.com' });
+      adminToken = signJwtToken({ sub: adminUser._id.toString(), role: 'admin' });
+
+      const regularUser = await User.findOne({ email: 'regular_dev@example.com' });
+      regularToken = signJwtToken({ sub: regularUser._id.toString(), role: 'user' });
+    });
+
+    it('creates a draft problem with all Phase 14 fields, prevents duplicate slugs, and keeps drafts & test cases hidden from public APIs', async () => {
+      const payload = {
+        title: 'Range Sum Query Phase 14',
+        slug: 'range-sum-query-p14',
+        difficulty: 'Medium',
+        topics: ['Arrays & Hashing', 'Prefix Sum'],
+        description: 'Compute prefix sums efficiently for multiple range queries.',
+        inputFormat: 'First line contains array nums; second line contains bounds [l, r].',
+        outputFormat: 'Single integer sum.',
+        explanation: 'Build prefix sums in O(n) and answer each query in O(1).',
+        constraints: ['1 <= nums.length <= 10^5'],
+        examples: [{ input: 'nums = [1, 2, 3], range = [0, 2]', output: '6', explanation: '1 + 2 + 3 = 6' }],
+        starterCode: {
+          javascript: 'function rangeSum(nums, l, r) {}',
+          python: 'class Solution:\n    def rangeSum(self, nums, l, r): pass',
+          cpp: 'class Solution {};',
+          java: 'class Solution {}'
+        },
+        timeLimitMs: 3000,
+        memoryLimitMb: 256,
+        publicationStatus: 'draft',
+        judgeTestCases: [
+          { input: '[1,2,3]\n0\n2', expectedOutput: '6', isHidden: false },
+          { input: '[10,-5,7]\n1\n2', expectedOutput: '2', isHidden: true }
+        ]
+      };
+
+      const createRes = await request(app)
+        .post('/api/problems')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send(payload)
+        .expect(201);
+
+      const created = createRes.body.data;
+      expect(created.timeLimitMs).toBe(3000);
+      expect(created.memoryLimitMb).toBe(256);
+      expect(created.inputFormat).toContain('array nums');
+      expect(created.outputFormat).toBe('Single integer sum.');
+      expect(created.publicationStatus).toBe('draft');
+
+      // Duplicate slug rejected cleanly with 409 DUPLICATE_SLUG
+      const dupRes = await request(app)
+        .post('/api/problems')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send(payload)
+        .expect(409);
+      expect(dupRes.body.error.code).toBe('DUPLICATE_SLUG');
+
+      // Draft problem is hidden from public catalog, public slug endpoint, and regular user code runs
+      await request(app).get('/api/problems/range-sum-query-p14').expect(404);
+      const listRes = await request(app).get('/api/problems?search=Range%20Sum%20Query').expect(200);
+      expect(listRes.body.data).toHaveLength(0);
+
+      await request(app)
+        .post('/api/submissions/run')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${regularToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          problemId: created._id,
+          language: 'javascript',
+          sourceCode: 'function rangeSum() { return 6; }'
+        })
+        .expect(404);
+    });
+
+    it('restricts test-case management endpoints strictly to admins and supports add, edit, visibility toggle, and delete', async () => {
+      const prob = await Problem.findOne({ slug: 'range-sum-query-p14' });
+
+      // Non-admin & unauthenticated requests rejected
+      await request(app).get(`/api/problems/admin/${prob._id}/test-cases`).expect(401);
+      await request(app)
+        .get(`/api/problems/admin/${prob._id}/test-cases`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${regularToken}`])
+        .expect(403);
+      await request(app)
+        .post(`/api/problems/admin/${prob._id}/test-cases`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${regularToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ input: '1', expectedOutput: '1', isHidden: false })
+        .expect(403);
+
+      // Admin retrieves full test cases + counts
+      const listRes = await request(app)
+        .get(`/api/problems/admin/${prob._id}/test-cases`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .expect(200);
+      expect(listRes.body.data.summary).toEqual({ total: 2, sample: 1, hidden: 1 });
+      expect(listRes.body.data.testCases).toHaveLength(2);
+
+      // Admin validation rejects blank expectedOutput
+      await request(app)
+        .post(`/api/problems/admin/${prob._id}/test-cases`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ input: '[1]\n0\n0', expectedOutput: '   ', isHidden: true })
+        .expect(400);
+
+      // Admin adds a new hidden test case
+      const addRes = await request(app)
+        .post(`/api/problems/admin/${prob._id}/test-cases`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ input: '[5,5,5]\n0\n2', expectedOutput: '15', isHidden: true })
+        .expect(201);
+      expect(addRes.body.data.summary).toEqual({ total: 3, sample: 1, hidden: 2 });
+      expect(addRes.body.data.addedIndex).toBe(2);
+
+      // Admin edits test case #2 and marks it as Sample (isHidden: false)
+      const editRes = await request(app)
+        .put(`/api/problems/admin/${prob._id}/test-cases/2`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ input: '[5,5,5]\n0\n1', expectedOutput: '10', isHidden: false })
+        .expect(200);
+      expect(editRes.body.data.summary).toEqual({ total: 3, sample: 2, hidden: 1 });
+      expect(editRes.body.data.testCases[2].expectedOutput).toBe('10');
+      expect(editRes.body.data.testCases[2].isHidden).toBe(false);
+
+      // Admin deletes a test case on draft problem
+      const delRes = await request(app)
+        .delete(`/api/problems/admin/${prob._id}/test-cases/2`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .expect(200);
+      expect(delRes.body.data.summary).toEqual({ total: 2, sample: 1, hidden: 1 });
+    });
+
+    it('supports editing limits, publishing, protecting last test case while published, omitting judgeTestCases publicly, and deleting', async () => {
+      const prob = await Problem.findOne({ slug: 'range-sum-query-p14' });
+
+      // Edit limits & description
+      const editRes = await request(app)
+        .put(`/api/problems/${prob._id}`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({
+          title: 'Range Sum Query Edited',
+          slug: 'range-sum-query-p14',
+          difficulty: 'Hard',
+          description: 'Updated description with tight time limit.',
+          inputFormat: 'Updated input format',
+          outputFormat: 'Updated output format',
+          timeLimitMs: 1500,
+          memoryLimitMb: 64
+        })
+        .expect(200);
+      expect(editRes.body.data.timeLimitMs).toBe(1500);
+      expect(editRes.body.data.memoryLimitMb).toBe(64);
+      expect(editRes.body.data.difficulty).toBe('Hard');
+
+      // Publish problem
+      const pubRes = await request(app)
+        .patch(`/api/problems/${prob._id}/publication`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .send({ publicationStatus: 'published' })
+        .expect(200);
+      expect(pubRes.body.data.publicationStatus).toBe('published');
+
+      // Public slug endpoint returns published problem & limits, NEVER judgeTestCases
+      const publicDetail = await request(app).get('/api/problems/range-sum-query-p14').expect(200);
+      expect(publicDetail.body.data.timeLimitMs).toBe(1500);
+      expect(publicDetail.body.data.memoryLimitMb).toBe(64);
+      expect(publicDetail.body.data.inputFormat).toBe('Updated input format');
+      expect(publicDetail.body.data).not.toHaveProperty('judgeTestCases');
+
+      // Admin list includes safe sample/hidden counts without leaking judgeTestCases array
+      const adminListRes = await request(app)
+        .get('/api/problems/admin/all?search=range-sum-query-p14')
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .expect(200);
+      const listed = adminListRes.body.data.find((p) => p.slug === 'range-sum-query-p14');
+      expect(listed).toBeDefined();
+      expect(listed).not.toHaveProperty('judgeTestCases');
+      expect(listed.sampleTestCases).toBe(1);
+      expect(listed.hiddenTestCases).toBe(1);
+
+      // Deleting one test case works, deleting the final test case on a published problem returns 409
+      await request(app)
+        .delete(`/api/problems/admin/${prob._id}/test-cases/1`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .expect(200);
+
+      const lastDelRes = await request(app)
+        .delete(`/api/problems/admin/${prob._id}/test-cases/0`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .expect(409);
+      expect(lastDelRes.body.error.code).toBe('LAST_TEST_CASE_PUBLISHED');
+
+      // Admin deletes the problem cleanly
+      await request(app)
+        .delete(`/api/problems/${prob._id}`)
+        .set('Cookie', [`${AUTH_COOKIE_NAME}=${adminToken}`])
+        .set('X-Requested-With', 'XMLHttpRequest')
+        .expect(200);
+
+      await request(app).get('/api/problems/range-sum-query-p14').expect(404);
+    });
+  });
 });
 
 

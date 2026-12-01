@@ -58,22 +58,33 @@ export function TableHead({
 }) {
   const alignClass = styles[`align-${align}`] || styles['align-left'];
   const sortableClass = sortable ? styles.sortable : '';
+  const ariaSort = sortable
+    ? sorted === 'asc'
+      ? 'ascending'
+      : sorted === 'desc'
+      ? 'descending'
+      : 'none'
+    : undefined;
 
   return (
     <th
       className={`${styles.th} ${alignClass} ${sortableClass} ${className}`}
       style={width ? { width } : undefined}
-      onClick={sortable && onSort ? onSort : undefined}
+      aria-sort={ariaSort}
       {...rest}
     >
-      <div className={styles.thContent}>
-        <span>{children}</span>
-        {sortable && (
+      {sortable && onSort ? (
+        <button type="button" className={styles.sortButton} onClick={onSort}>
+          <span>{children}</span>
           <span className={styles.sortIndicator} aria-hidden="true">
             {sorted === 'asc' ? '▲' : sorted === 'desc' ? '▼' : '↕'}
           </span>
-        )}
-      </div>
+        </button>
+      ) : (
+        <div className={styles.thContent}>
+          <span>{children}</span>
+        </div>
+      )}
     </th>
   );
 }

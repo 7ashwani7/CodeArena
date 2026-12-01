@@ -16,6 +16,7 @@ export function ProblemSubmissionsTab({
   user,
   submissions = [],
   loading = false,
+  error = null,
   onRefresh
 }) {
   return (
@@ -41,6 +42,10 @@ export function ProblemSubmissionsTab({
         </p>
       ) : loading ? (
         <p className={styles.mutedText}>Loading submission history...</p>
+      ) : error ? (
+        <p className={styles.helperText} role="alert">
+          {error}
+        </p>
       ) : submissions.length === 0 ? (
         <p className={styles.helperText}>
           No submissions recorded yet for this problem. Use the Submit button on the right to test

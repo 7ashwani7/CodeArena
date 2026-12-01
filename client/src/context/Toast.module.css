@@ -7,8 +7,15 @@
   flex-direction: column;
   gap: var(--space-2);
   pointer-events: none;
-  max-width: 380px;
+  max-width: min(380px, calc(100vw - 2 * var(--space-4)));
   width: 100%;
+}
+
+@media (max-width: 480px) {
+  .container {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
 }
 
 .toast {
